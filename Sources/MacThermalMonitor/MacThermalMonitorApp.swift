@@ -4,10 +4,13 @@ import SwiftUI
 @main
 struct MacThermalMonitorApp: App {
     @StateObject private var model = DashboardModel()
+    @State private var settingsWindow = SettingsWindowPresenter()
 
     var body: some Scene {
         MenuBarExtra {
-            DashboardView(model: model, thermal: model.thermal)
+            DashboardView(model: model, thermal: model.thermal) {
+                settingsWindow.show(thermal: model.thermal)
+            }
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "he_IL"))
         } label: {

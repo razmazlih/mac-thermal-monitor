@@ -4,61 +4,60 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var model: DashboardModel
     @ObservedObject var thermal: ThermalMonitor
-    @State private var showSettings = false
-    @State private var showGuidance = false
+    let openSettings: () -> Void
 
     private static let scale: [ThermalLevel] = [.nominal, .fair, .serious, .critical]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 11) {
+            header
             thermalCard
-            alertStatus
             resources
             processes
-            Divider()
-            DisclosureGroup("המלצות Apple", isExpanded: $showGuidance) {
-                Text("במצב ״גבוה״ כדאי לדחות פעולות כבדות. במצב ״קריטי״ צמצמו את העומס בהקדם. ל־MacBook, Apple ממליצה על משטח יציב ומאוורר ועל טמפרטורת סביבה של 10–35°C.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 7)
-            }
-            DisclosureGroup("הגדרות", isExpanded: $showSettings) {
-                settings.padding(.top, 9)
-            }
-            HStack {
-                Spacer()
-                Button("יציאה") { NSApp.terminate(nil) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-            }
+            footer
         }
-        .padding(16)
-        .frame(width: 364)
+        .padding(14)
+        .frame(width: 388)
         .fixedSize(horizontal: false, vertical: true)
         .background(MenuVisibility(onChange: model.setMenuOpen))
     }
 
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("מצב המק")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: openSettings) {
+                Label("הגדרות", systemImage: "gearshape")
+            }
+            .buttonStyle(.borderless)
+            .keyboardShortcut(",", modifiers: .command)
+            .accessibilityIdentifier("openSettings")
+        }
+        .padding(.horizontal, 2)
+    }
+
     private var thermalCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 9) {
                 Image(systemName: thermal.level.symbolName)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(thermal.level.color)
-                    .frame(width: 42, height: 42)
-                    .background(thermal.level.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 11))
+                    .frame(width: 38, height: 38)
+                    .background(thermal.level.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("מצב החום לפי macOS").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("מצב חום לפי macOS").font(.caption).foregroundStyle(.secondary)
                     Text(thermal.level.title).font(.title2.weight(.semibold))
                         .accessibilityIdentifier("thermalState")
                 }
 
                 Spacer()
 
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text("זמן במצב הנוכחי").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("זמן במצב הזה").font(.caption).foregroundStyle(.secondary)
                     if model.isMenuOpen {
                         TimelineView(.periodic(from: .now, by: 1)) { _ in timeInState }
                     } else {
@@ -67,24 +66,22 @@ struct DashboardView: View {
                 }
             }
 
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 ForEach(Self.scale, id: \.self) { level in
                     let isCurrent = level == thermal.level
-                    VStack(spacing: 4) {
+                    HStack(spacing: 4) {
                         Image(systemName: level.symbolName)
                             .foregroundStyle(level.color)
-                            .accessibilityHidden(true)
                         Text(level.title).lineLimit(1)
-                            .fontWeight(isCurrent ? .semibold : .regular)
                     }
-                    .font(.caption)
+                    .font(.caption.weight(isCurrent ? .semibold : .regular))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
-                    .background(level.color.opacity(isCurrent ? 0.18 : 0.05),
-                                in: RoundedRectangle(cornerRadius: 7))
+                    .background(level.color.opacity(isCurrent ? 0.2 : 0.07),
+                                in: RoundedRectangle(cornerRadius: 6))
                     .overlay {
                         if isCurrent {
-                            RoundedRectangle(cornerRadius: 7).strokeBorder(level.color.opacity(0.8))
+                            RoundedRectangle(cornerRadius: 6).strokeBorder(level.color.opacity(0.8))
                         }
                     }
                     .accessibilityElement(children: .ignore)
@@ -94,15 +91,11 @@ struct DashboardView: View {
 
             Text(thermalAdvice)
                 .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("עדכון אחרון \(thermal.updatedAt.formatted(.dateTime.hour().minute().second()))")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+                .lineLimit(2, reservesSpace: true)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(12)
-        .background(.secondary.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
+        .padding(11)
+        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var timeInState: some View {
@@ -116,108 +109,101 @@ struct DashboardView: View {
 
     private var thermalAdvice: String {
         switch thermal.level {
-        case .nominal, .fair: "מתחת לסף הפחתת עומס של macOS, שמתחיל במצב ״גבוה״."
+        case .nominal, .fair: "סף הפחתת העומס מתחיל במצב ״גבוה״."
         case .serious: "הגעת לסף הפחתת עומס. כדאי לדחות פעולות כבדות."
-        case .critical: "מצב קריטי. צמצמו עומס כדי לאפשר ל־Mac להתקרר."
+        case .critical: "צמצמו עומס עכשיו כדי לאפשר ל־Mac להתקרר."
         case .unknown: "מצב החום אינו זמין כרגע."
         }
     }
 
-    private var alertStatus: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: thermal.notificationAuthorized ? "bell.badge" : "bell")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("התראות חום").font(.callout.weight(.semibold))
-                if let error = thermal.notificationError {
-                    Text(error).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(thermal.notificationAuthorized
-                         ? "בחום גבוה אחרי \(thermal.seriousMinutes) דק׳ · בקריטי מיד"
-                         : "בחום גבוה מתמשך או בחום קריטי")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 4)
-            if !thermal.notificationsEnabled && !thermal.isSimulating {
-                Button("הפעלת התראות") { thermal.notificationsEnabled = true }
-                    .controlSize(.small)
-            }
-        }
-    }
-
     private var resources: some View {
-        HStack(spacing: 7) {
-            resource("עומס מעבד", value: model.metrics.cpuUsage.map {
+        HStack(spacing: 6) {
+            resource("עומס מעבד", symbol: "cpu", value: model.metrics.cpuUsage.map {
                 $0.formatted(.percent.precision(.fractionLength(0)))
             } ?? "ממתין לדגימה")
-            resource("לחץ זיכרון", value: memoryPressure)
-            resource("מקור חשמל", value: powerSource)
+            resource("לחץ זיכרון", symbol: "memorychip", value: memoryPressure)
+            resource("מקור חשמל", symbol: "powerplug", value: powerSource)
         }
     }
 
     private var processes: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("התהליכים שמשתמשים הכי הרבה במעבד")
-                .font(.callout.weight(.semibold))
-            if let usage = model.processUsage {
-                if usage.isEmpty {
-                    Text("לא נמדדה פעילות בתהליכים זמינים.").foregroundStyle(.secondary)
-                } else {
-                    ForEach(usage) { process in
-                        HStack {
-                            Text(verbatim: process.name)
-                                .lineLimit(1)
-                            Spacer(minLength: 10)
-                            Text(process.cpuUsage.formatted(.percent.precision(.fractionLength(1))))
-                                .monospacedDigit()
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("תהליכים מובילים במעבד")
+                    .font(.callout.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("100% = ליבה אחת")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("מאה אחוז שווים לליבה אחת")
+            }
+
+            Group {
+                if let usage = model.processUsage, !usage.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(usage) { process in
+                            HStack(spacing: 8) {
+                                Text(verbatim: process.name).lineLimit(1)
+                                Spacer()
+                                Text(process.cpuUsage.formatted(.percent.precision(.fractionLength(1))))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(height: 19)
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
                     }
-                }
-            } else {
-                Text("ממתין למדידת תהליכים…").foregroundStyle(.secondary)
-            }
-            Text("100% במעבד של תהליך = ליבה אחת. הדירוג מציג עומס נמדד ויכול לעזור באיתור מקור החום.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.callout)
-    }
-
-    private var settings: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("התראות חום", isOn: $thermal.notificationsEnabled)
-                .disabled(thermal.isSimulating)
-            Picker("התראה בחום גבוה אחרי", selection: $thermal.seriousMinutes) {
-                ForEach(ThermalMonitor.durationChoices, id: \.self) { minutes in
-                    Text(minutes == 1 ? "דקה אחת" : "\(minutes) דקות").tag(minutes)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    Text(model.processUsage == nil ? "ממתין למדידת תהליכים…" : "לא נמדדה פעילות בתהליכים זמינים.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .disabled(!thermal.notificationsEnabled || thermal.isSimulating)
-            Toggle("פתיחה בכניסה למערכת", isOn: Binding(
-                get: { thermal.loginEnabled },
-                set: { thermal.setLoginEnabled($0) }
-            ))
-            .disabled(thermal.isSimulating)
-            if let error = thermal.loginError {
-                Text(error).font(.caption).foregroundStyle(.secondary)
-            }
+            .font(.callout)
+            .frame(height: 95, alignment: model.processUsage?.isEmpty == false ? .top : .center)
         }
-        .font(.callout)
+        .padding(.horizontal, 2)
     }
 
-    private func resource(_ title: String, value: String) -> some View {
+    private var footer: some View {
+        VStack(spacing: 7) {
+            Divider()
+            HStack(spacing: 8) {
+                if !thermal.notificationsEnabled && !thermal.isSimulating {
+                    Button { thermal.notificationsEnabled = true } label: {
+                        Label("הפעלת התראות", systemImage: "bell")
+                    }
+                    .buttonStyle(.borderless)
+                } else {
+                    Label(thermal.notificationAuthorized ? "התראות פעילות" :
+                            thermal.notificationError == nil ? "התראות חום" : "יש לבדוק הרשאת התראות",
+                          systemImage: thermal.notificationAuthorized ? "bell.badge" : "bell")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Text("עדכון \(thermal.updatedAt.formatted(.dateTime.hour().minute().second()))")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Button("יציאה") { NSApp.terminate(nil) }
+                    .buttonStyle(.borderless)
+            }
+            .font(.caption)
+            .frame(height: 18)
+        }
+    }
+
+    private func resource(_ title: String, symbol: String, value: String) -> some View {
         VStack(spacing: 4) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.caption.weight(.medium)).monospacedDigit().lineLimit(1)
+            Label(title, systemImage: symbol)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(value).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
-        .background(.secondary.opacity(0.065), in: RoundedRectangle(cornerRadius: 8))
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
     }
 
