@@ -51,6 +51,8 @@ enum ThermalLevel: String, Equatable {
     }
 
     var isHot: Bool { self == .serious || self == .critical }
+
+    var checkInterval: Duration { self == .nominal ? .seconds(300) : .seconds(60) }
 }
 
 struct ThermalAlertPolicy {
@@ -139,6 +141,7 @@ final class ThermalMonitor: ObservableObject {
     @Published private(set) var notificationAuthorized = false
     private var authorizationTask: Task<Void, Never>?
     private var alertTimer: Task<Void, Never>?
+    private var thermalCheck: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard, processInfo: ProcessInfo = .processInfo) {
         self.defaults = defaults
@@ -152,7 +155,10 @@ final class ThermalMonitor: ObservableObject {
         seriousMinutes = Self.durationChoices.contains(storedMinutes) ? storedMinutes : 5
         notificationCenter = !isSimulating && Bundle.main.bundleIdentifier != nil ? .current() : nil
 
-        guard !isSimulating else { return }
+        guard !isSimulating else {
+            refreshThermalLevel()
+            return
+        }
         notificationCenter?.delegate = notificationDelegate
         observer = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification,
@@ -160,10 +166,10 @@ final class ThermalMonitor: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.readThermalLevel()
+                self?.refreshThermalLevel()
             }
         }
-        readThermalLevel()
+        refreshThermalLevel()
         refreshNotificationStatus()
         refreshLoginStatus()
     }
@@ -172,6 +178,7 @@ final class ThermalMonitor: ObservableObject {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         authorizationTask?.cancel()
         alertTimer?.cancel()
+        thermalCheck?.cancel()
     }
 
     func refreshNotificationStatus() {
@@ -207,14 +214,26 @@ final class ThermalMonitor: ObservableObject {
         .seconds(max(0, processInfo.systemUptime - levelSince))
     }
 
-    private func readThermalLevel() {
-        let current = ThermalLevel(processInfo.thermalState)
+    func refreshThermalLevel() {
+        let current = isSimulating ? level : ThermalLevel(processInfo.thermalState)
         if level != current {
             levelSince = processInfo.systemUptime
             level = current
+            evaluateAlert()
         }
         updatedAt = Date()
-        evaluateAlert()
+
+        thermalCheck?.cancel()
+        let interval = current.checkInterval
+        thermalCheck = Task { [weak self] in
+            do {
+                try await Task.sleep(for: interval, tolerance: .seconds(1))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.refreshThermalLevel()
+        }
     }
 
     private func refreshNotificationStatus(requestPermission: Bool) {

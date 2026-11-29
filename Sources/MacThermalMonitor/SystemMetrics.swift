@@ -52,7 +52,24 @@ final class SystemMetricsSampler {
     }
 
     func sample() -> SystemMetrics {
-        SystemMetrics(cpuUsage: sampleCPUUsage(), memoryPressure: memoryPressure, powerSource: currentPowerSource())
+        SystemMetrics(cpuUsage: sampleCPUUsage(),
+                      memoryPressure: currentMemoryPressure() ?? memoryPressure,
+                      powerSource: currentPowerSource())
+    }
+
+    private func currentMemoryPressure() -> SystemMemoryPressure? {
+        var level: CInt = 0
+        var size = MemoryLayout<CInt>.size
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0,
+              size == MemoryLayout<CInt>.size else { return nil }
+
+        // This sysctl returns the same flags used by the Dispatch pressure events.
+        switch UInt(bitPattern: Int(level)) {
+        case DispatchSource.MemoryPressureEvent.normal.rawValue: return .normal
+        case DispatchSource.MemoryPressureEvent.warning.rawValue: return .warning
+        case DispatchSource.MemoryPressureEvent.critical.rawValue: return .critical
+        default: return nil
+        }
     }
 
     private func sampleCPUUsage() -> Double? {

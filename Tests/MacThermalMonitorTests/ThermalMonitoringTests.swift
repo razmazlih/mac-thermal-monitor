@@ -24,6 +24,13 @@ final class ThermalMonitoringTests: XCTestCase {
         }
     }
 
+    func testThermalCheckIntervalFollowsCurrentLevel() {
+        XCTAssertEqual(ThermalLevel.nominal.checkInterval, .seconds(300))
+        for level in [ThermalLevel.fair, .serious, .critical, .unknown] {
+            XCTAssertEqual(level.checkInterval, .seconds(60))
+        }
+    }
+
     func testSustainedHeatAndCriticalEscalationAreEachReportedOnce() {
         var policy = ThermalAlertPolicy()
         XCTAssertEqual(update(&policy, .nominal, at: 0), .init())

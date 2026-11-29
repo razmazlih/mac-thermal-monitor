@@ -183,9 +183,10 @@ struct DashboardView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Text("עדכון \(thermal.updatedAt.formatted(.dateTime.hour().minute().second()))")
+                Text("בדיקת חום \(thermal.updatedAt.formatted(.dateTime.hour().minute().second()))")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .accessibilityIdentifier("thermalLastChecked")
                 Button("יציאה") { NSApp.terminate(nil) }
                     .buttonStyle(.borderless)
             }
@@ -212,7 +213,7 @@ struct DashboardView: View {
         case .normal: "תקין"
         case .warning: "מוגבר"
         case .critical: "קריטי"
-        case .unknown: "ממתין לעדכון"
+        case .unknown: "לא זמין"
         }
     }
 

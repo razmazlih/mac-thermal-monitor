@@ -20,6 +20,7 @@ final class DashboardModel: ObservableObject {
             return
         }
 
+        thermal.refreshThermalLevel()
         thermal.refreshLoginStatus()
         thermal.refreshNotificationStatus()
         sampler.reset()
