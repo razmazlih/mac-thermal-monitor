@@ -1,0 +1,42 @@
+import SwiftUI
+
+@MainActor
+final class DashboardModel: ObservableObject {
+    let thermal = ThermalMonitor()
+    @Published private(set) var metrics = SystemMetrics.unavailable
+    @Published private(set) var processUsage: [ProcessCPUUsage]?
+    @Published private(set) var isMenuOpen = false
+
+    private let sampler = SystemMetricsSampler()
+    private var processSampler = ProcessMetricsSampler()
+    private var samplingTask: Task<Void, Never>?
+
+    func setMenuOpen(_ isOpen: Bool) {
+        guard isOpen != isMenuOpen else { return }
+        isMenuOpen = isOpen
+        guard isOpen else {
+            samplingTask?.cancel()
+            samplingTask = nil
+            return
+        }
+
+        thermal.refreshLoginStatus()
+        thermal.refreshNotificationStatus()
+        sampler.reset()
+        processSampler.reset()
+        takeSample()
+        samplingTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.takeSample()
+                try? await Task.sleep(for: .seconds(4), tolerance: .seconds(0.5))
+            }
+        }
+    }
+
+    private func takeSample() {
+        metrics = sampler.sample()
+        processUsage = processSampler.sample()
+    }
+}
