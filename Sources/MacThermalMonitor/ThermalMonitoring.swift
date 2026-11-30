@@ -214,8 +214,12 @@ final class ThermalMonitor: ObservableObject {
         .seconds(max(0, processInfo.systemUptime - levelSince))
     }
 
+    var currentLevel: ThermalLevel {
+        isSimulating ? level : ThermalLevel(processInfo.thermalState)
+    }
+
     func refreshThermalLevel() {
-        let current = isSimulating ? level : ThermalLevel(processInfo.thermalState)
+        let current = currentLevel
         if level != current {
             levelSince = processInfo.systemUptime
             level = current

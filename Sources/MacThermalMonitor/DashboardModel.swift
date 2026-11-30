@@ -2,7 +2,8 @@ import SwiftUI
 
 @MainActor
 final class DashboardModel: ObservableObject {
-    let thermal = ThermalMonitor()
+    let thermal: ThermalMonitor
+    let cooling: CoolingMonitor
     @Published private(set) var metrics = SystemMetrics.unavailable
     @Published private(set) var processUsage: [ProcessCPUUsage]?
     @Published private(set) var isMenuOpen = false
@@ -10,6 +11,12 @@ final class DashboardModel: ObservableObject {
     private let sampler = SystemMetricsSampler()
     private var processSampler = ProcessMetricsSampler()
     private var samplingTask: Task<Void, Never>?
+
+    init() {
+        let thermal = ThermalMonitor()
+        self.thermal = thermal
+        cooling = CoolingMonitor(thermal: thermal)
+    }
 
     func setMenuOpen(_ isOpen: Bool) {
         guard isOpen != isMenuOpen else { return }
@@ -38,6 +45,6 @@ final class DashboardModel: ObservableObject {
 
     private func takeSample() {
         metrics = sampler.sample()
-        processUsage = processSampler.sample()
+        processUsage = processSampler.sample().map { Array($0.prefix(5)) }
     }
 }

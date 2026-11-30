@@ -4,6 +4,7 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var model: DashboardModel
     @ObservedObject var thermal: ThermalMonitor
+    @ObservedObject var cooling: CoolingMonitor
     let openSettings: () -> Void
 
     private static let scale: [ThermalLevel] = [.nominal, .fair, .serious, .critical]
@@ -12,6 +13,7 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 11) {
             header
             thermalCard
+            coolingControls
             resources
             processes
             footer
@@ -116,6 +118,32 @@ struct DashboardView: View {
         }
     }
 
+    private var coolingControls: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Picker("מצב קירור", selection: Binding(get: { cooling.mode }, set: cooling.select)) {
+                ForEach(CoolingMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("coolingMode")
+
+            if cooling.mode == .cold {
+                Text("מצב קר מציג המלצות. כדאי להשהות או לסגור עבודה כבדה.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !cooling.workloads.isEmpty {
+                    Text("עומס מעבד מתמשך: \(cooling.workloads.joined(separator: " · "))")
+                        .font(.caption.weight(.medium))
+                        .lineLimit(2)
+                        .accessibilityIdentifier("coolingWorkloads")
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
     private var resources: some View {
         HStack(spacing: 6) {
             resource("עומס מעבד", symbol: "cpu", value: model.metrics.cpuUsage.map {
@@ -144,7 +172,7 @@ struct DashboardView: View {
                     VStack(spacing: 0) {
                         ForEach(usage) { process in
                             HStack(spacing: 8) {
-                                Text(verbatim: process.name).lineLimit(1)
+                                Text(verbatim: process.displayName).lineLimit(1)
                                 Spacer()
                                 Text(process.cpuUsage.formatted(.percent.precision(.fractionLength(1))))
                                     .monospacedDigit()

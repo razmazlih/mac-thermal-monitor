@@ -8,7 +8,7 @@ struct MacThermalMonitorApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            DashboardView(model: model, thermal: model.thermal) {
+            DashboardView(model: model, thermal: model.thermal, cooling: model.cooling) {
                 settingsWindow.show(thermal: model.thermal)
             }
                 .environment(\.layoutDirection, .rightToLeft)

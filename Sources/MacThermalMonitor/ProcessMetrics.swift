@@ -6,6 +6,13 @@ struct ProcessCPUUsage: Identifiable, Equatable {
     let name: String
     // 1.0 means one core's worth of CPU time. Processes can use several cores.
     let cpuUsage: Double
+    let startedAtSeconds: Int
+    let startedAtMicroseconds: Int32
+
+    var displayName: String {
+        let localizedName = NSRunningApplication(processIdentifier: id)?.localizedName
+        return localizedName ?? (name.isEmpty ? String(id) : name)
+    }
 }
 
 struct ProcessMetricsSampler {
@@ -53,7 +60,9 @@ struct ProcessMetricsSampler {
             let name = withUnsafeBytes(of: info.p_comm) { bytes in
                 String(decoding: bytes.prefix(while: { $0 != 0 }), as: UTF8.self)
             }
-            results.append(ProcessCPUUsage(id: pid, name: name, cpuUsage: usage))
+            results.append(ProcessCPUUsage(id: pid, name: name, cpuUsage: usage,
+                                           startedAtSeconds: startTime.tv_sec,
+                                           startedAtMicroseconds: startTime.tv_usec))
         }
 
         previousTime = currentTime
@@ -63,10 +72,7 @@ struct ProcessMetricsSampler {
         results.sort { lhs, rhs in
             lhs.cpuUsage == rhs.cpuUsage ? lhs.id < rhs.id : lhs.cpuUsage > rhs.cpuUsage
         }
-        return results.prefix(5).map { result in
-            let name = NSRunningApplication(processIdentifier: result.id)?.localizedName ?? result.name
-            return ProcessCPUUsage(id: result.id, name: name.isEmpty ? String(result.id) : name, cpuUsage: result.cpuUsage)
-        }
+        return results
     }
 
     private static func processTable() -> [kinfo_proc]? {
