@@ -32,8 +32,16 @@ temporary_directory="$(mktemp -d)"
 trap 'rm -rf "$temporary_directory"' EXIT
 app="$temporary_directory/Mac Thermal Monitor.app"
 executable="$app/Contents/MacOS/MacThermalMonitor"
+iconset="$temporary_directory/AppIcon.iconset"
 
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$iconset"
+for size in 16 32 128 256 512; do
+    double_size=$((size * 2))
+    sips -z "$size" "$size" Packaging/AppIcon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z "$double_size" "$double_size" Packaging/AppIcon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" "$iconset"
+
 if [[ "$configuration" == release ]]; then
     xcrun lipo -create "${executables[@]}" -output "$executable"
     for architecture in "${architectures[@]}"; do

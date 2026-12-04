@@ -1,5 +1,7 @@
 # Mac Thermal Monitor
 
+<img src="Packaging/AppIcon.png" width="112" alt="אייקון Mac Thermal Monitor עם מדחום על רקע כחול כהה">
+
 אפליקציית שורת תפריטים בעברית לניטור חום, עומס מעבד ולחץ זיכרון. אותה חבילת התקנה מתאימה למחשבי Mac עם **Intel או Apple Silicon**, עם **macOS Ventura 13 ומעלה**.
 
 ## הורדה והתקנה
@@ -68,4 +70,4 @@ open -n "dist/debug/Mac Thermal Monitor.app" --args --simulate-thermal serious
 | `ThermalMonitoring.swift` | דרגות חום, תזמון התראות, העדפות ופתיחה בכניסה |
 | `CoolingMode.swift`, `CoolingWorkloads.swift` | מעברים בין רגיל לקר ודירוג עומסי מעבד מתמשכים |
 | `SystemMetrics.swift`, `ProcessMetrics.swift` | מעבד, לחץ זיכרון, מקור חשמל ודירוג תהליכים |
-| `Packaging/Info.plist`, `scripts/build-app.sh` | אריזה וחתימה מקומית |
+| `Packaging/AppIcon.png`, `Packaging/Info.plist`, `scripts/build-app.sh` | אייקון האפליקציה, אריזה וחתימה מקומית |
