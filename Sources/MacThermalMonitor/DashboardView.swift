@@ -8,6 +8,17 @@ struct DashboardView: View {
     let openSettings: () -> Void
 
     private static let scale: [ThermalLevel] = [.nominal, .fair, .serious, .critical]
+    private static let elapsedFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "he_IL")
+        formatter.calendar = calendar
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 2
+        formatter.zeroFormattingBehavior = .dropAll
+        return formatter
+    }()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -91,9 +102,7 @@ struct DashboardView: View {
                 }
             }
 
-            Text(thermalAdvice)
-                .font(.callout)
-                .lineLimit(2, reservesSpace: true)
+            thermalAdviceText
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .padding(11)
@@ -101,12 +110,31 @@ struct DashboardView: View {
     }
 
     private var timeInState: some View {
-        Text(thermal.elapsedInLevel.formatted(.units(
-            allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2
-        ).locale(Locale(identifier: "he_IL"))))
-        .font(.callout.weight(.semibold))
-        .monospacedDigit()
-        .accessibilityIdentifier("thermalDuration")
+        Text(elapsedInLevelText)
+            .font(.callout.weight(.semibold))
+            .monospacedDigit()
+            .accessibilityIdentifier("thermalDuration")
+    }
+
+    private var elapsedInLevelText: String {
+        let elapsed = thermal.elapsedInLevel
+        if #available(macOS 13, *) {
+            return Duration.seconds(elapsed).formatted(.units(
+                allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2
+            ).locale(Locale(identifier: "he_IL")))
+        }
+        let resolution: TimeInterval = elapsed < 3_600 ? 1 : 60
+        return Self.elapsedFormatter.string(from: floor(elapsed / resolution) * resolution) ?? "0 שנ׳"
+    }
+
+    @ViewBuilder
+    private var thermalAdviceText: some View {
+        let advice = Text(thermalAdvice).font(.callout)
+        if #available(macOS 13, *) {
+            advice.lineLimit(2, reservesSpace: true)
+        } else {
+            advice.lineLimit(2)
+        }
     }
 
     private var thermalAdvice: String {

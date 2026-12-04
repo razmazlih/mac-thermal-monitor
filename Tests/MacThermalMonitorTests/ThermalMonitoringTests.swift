@@ -25,9 +25,9 @@ final class ThermalMonitoringTests: XCTestCase {
     }
 
     func testThermalCheckIntervalFollowsCurrentLevel() {
-        XCTAssertEqual(ThermalLevel.nominal.checkInterval, .seconds(300))
+        XCTAssertEqual(ThermalLevel.nominal.checkInterval, 300)
         for level in [ThermalLevel.fair, .serious, .critical, .unknown] {
-            XCTAssertEqual(level.checkInterval, .seconds(60))
+            XCTAssertEqual(level.checkInterval, 60)
         }
     }
 

@@ -52,6 +52,14 @@ else
 fi
 install -m 644 Packaging/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $identifier" "$app/Contents/Info.plist"
+minimum_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")"
+for architecture in "${architectures[@]}"; do
+    binary_minimum="$(xcrun vtool -arch "$architecture" -show-build "$executable" | awk '$1 == "minos" { print $2 }')"
+    if [[ "$binary_minimum" != "$minimum_version" ]]; then
+        printf 'macOS minimum for %s is %s, expected %s\n' "$architecture" "$binary_minimum" "$minimum_version" >&2
+        exit 1
+    fi
+done
 codesign --force --sign - --identifier "$identifier" "$app"
 codesign --verify --strict --all-architectures "$app"
 

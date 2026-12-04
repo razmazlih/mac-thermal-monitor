@@ -52,7 +52,7 @@ enum ThermalLevel: String, Equatable {
 
     var isHot: Bool { self == .serious || self == .critical }
 
-    var checkInterval: Duration { self == .nominal ? .seconds(300) : .seconds(60) }
+    var checkInterval: TimeInterval { self == .nominal ? 300 : 60 }
 }
 
 struct ThermalAlertPolicy {
@@ -188,14 +188,14 @@ final class ThermalMonitor: ObservableObject {
     }
 
     func refreshLoginStatus() {
-        guard !isSimulating, Bundle.main.bundleIdentifier != nil else { return }
+        guard #available(macOS 13, *), !isSimulating, Bundle.main.bundleIdentifier != nil else { return }
         let status = SMAppService.mainApp.status
         loginEnabled = status == .enabled || status == .requiresApproval
         loginError = status == .requiresApproval ? "נדרש אישור בפריטי ההתחברות של macOS." : nil
     }
 
     func setLoginEnabled(_ enabled: Bool) {
-        guard !isSimulating, Bundle.main.bundleIdentifier != nil else { return }
+        guard #available(macOS 13, *), !isSimulating, Bundle.main.bundleIdentifier != nil else { return }
         let service = SMAppService.mainApp
         do {
             if enabled {
@@ -210,8 +210,8 @@ final class ThermalMonitor: ObservableObject {
         }
     }
 
-    var elapsedInLevel: Duration {
-        .seconds(max(0, processInfo.systemUptime - levelSince))
+    var elapsedInLevel: TimeInterval {
+        max(0, processInfo.systemUptime - levelSince)
     }
 
     var currentLevel: ThermalLevel {
@@ -231,7 +231,7 @@ final class ThermalMonitor: ObservableObject {
         let interval = current.checkInterval
         thermalCheck = Task { [weak self] in
             do {
-                try await Task.sleep(for: interval, tolerance: .seconds(1))
+                try await MonitorTimer.sleep(seconds: interval, tolerance: 1)
             } catch {
                 return
             }
@@ -291,7 +291,7 @@ final class ThermalMonitor: ObservableObject {
         guard let delay = decision.nextCheckAfter else { return }
         alertTimer = Task { [weak self] in
             do {
-                try await Task.sleep(for: .seconds(delay), tolerance: .seconds(1))
+                try await MonitorTimer.sleep(seconds: delay, tolerance: 1)
             } catch {
                 return
             }

@@ -101,7 +101,7 @@ final class CoolingMonitor: ObservableObject {
         transition = delay.map { delay in
             Task { [weak self] in
                 do {
-                    try await Task.sleep(for: .seconds(delay), tolerance: .zero)
+                    try await MonitorTimer.sleep(seconds: delay, tolerance: 0)
                 } catch {
                     return
                 }
@@ -132,7 +132,7 @@ final class CoolingMonitor: ObservableObject {
                 guard !Task.isCancelled else { return }
                 self?.showWorkloads(readings)
                 do {
-                    try await Task.sleep(for: .seconds(5), tolerance: .milliseconds(250))
+                    try await MonitorTimer.sleep(seconds: 5, tolerance: 0.25)
                 } catch {
                     return
                 }

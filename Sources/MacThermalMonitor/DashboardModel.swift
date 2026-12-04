@@ -34,11 +34,11 @@ final class DashboardModel: ObservableObject {
         processSampler.reset()
         takeSample()
         samplingTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await MonitorTimer.sleep(seconds: 1, tolerance: 0)
             while !Task.isCancelled {
                 guard let self else { return }
                 self.takeSample()
-                try? await Task.sleep(for: .seconds(4), tolerance: .seconds(0.5))
+                try? await MonitorTimer.sleep(seconds: 4, tolerance: 0.5)
             }
         }
     }

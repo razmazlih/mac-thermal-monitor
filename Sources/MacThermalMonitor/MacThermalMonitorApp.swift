@@ -2,17 +2,29 @@ import AppKit
 import SwiftUI
 
 @main
-struct MacThermalMonitorApp: App {
+enum MacThermalMonitorApp {
+    @MainActor
+    static func main() {
+        if #available(macOS 13, *), !MontereyMenuController.isNeeded {
+            ModernMonitorApp.main()
+        } else {
+            let app = NSApplication.shared
+            let controller = MontereyMenuController()
+            app.delegate = controller
+            app.setActivationPolicy(.accessory)
+            withExtendedLifetime(controller) { app.run() }
+        }
+    }
+}
+
+@available(macOS 13, *)
+private struct ModernMonitorApp: App {
     @StateObject private var model = DashboardModel()
     @State private var settingsWindow = SettingsWindowPresenter()
 
     var body: some Scene {
         MenuBarExtra {
-            DashboardView(model: model, thermal: model.thermal, cooling: model.cooling) {
-                settingsWindow.show(thermal: model.thermal)
-            }
-                .environment(\.layoutDirection, .rightToLeft)
-                .environment(\.locale, Locale(identifier: "he_IL"))
+            MonitorDashboard(model: model) { settingsWindow.show(thermal: model.thermal) }
         } label: {
             ThermalStatusIcon(thermal: model.thermal)
         }
@@ -20,24 +32,40 @@ struct MacThermalMonitorApp: App {
     }
 }
 
+struct MonitorDashboard: View {
+    let model: DashboardModel
+    let openSettings: () -> Void
+
+    var body: some View {
+        DashboardView(model: model, thermal: model.thermal, cooling: model.cooling, openSettings: openSettings)
+            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.locale, Locale(identifier: "he_IL"))
+    }
+}
+
 private struct ThermalStatusIcon: View {
     @ObservedObject var thermal: ThermalMonitor
 
     var body: some View {
-        let description = "מצב החום: \(thermal.level.title)"
-        let symbol = NSImage(systemSymbolName: thermal.level.symbolName, accessibilityDescription: description)
-        let configuration = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(thermal.level.color)]))
-        if let image = symbol?.withSymbolConfiguration(configuration) {
-            Image(nsImage: coloredBitmap(image, description: description))
-                .accessibilityLabel(description)
+        let description = thermal.level.statusItemDescription
+        if let image = thermal.level.statusItemImage {
+            Image(nsImage: image).accessibilityLabel(description)
         } else {
-            Image(systemName: thermal.level.symbolName)
-                .accessibilityLabel(description)
+            Image(systemName: thermal.level.symbolName).accessibilityLabel(description)
         }
     }
+}
 
-    private func coloredBitmap(_ image: NSImage, description: String) -> NSImage {
+@MainActor
+extension ThermalLevel {
+    var statusItemDescription: String { "מצב החום: \(title)" }
+
+    var statusItemImage: NSImage? {
+        let description = statusItemDescription
+        let configuration = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(color)]))
+        guard let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description)?
+            .withSymbolConfiguration(configuration) else { return nil }
         let drawing = NSImage(size: NSSize(width: 19, height: 19), flipped: false) { frame in
             let origin = NSPoint(x: (frame.width - image.size.width) / 2, y: (frame.height - image.size.height) / 2)
             image.draw(in: NSRect(origin: origin, size: image.size))

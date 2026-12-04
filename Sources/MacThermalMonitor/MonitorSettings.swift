@@ -22,7 +22,9 @@ final class SettingsWindowPresenter {
             )
             window.title = "הגדרות Mac Thermal Monitor"
             let host = NSHostingController(rootView: content)
-            host.sizingOptions = []
+            if #available(macOS 13, *) {
+                host.sizingOptions = []
+            }
             window.contentViewController = host
             window.contentMinSize = NSSize(width: 360, height: 240)
             window.setContentSize(initialSize)
@@ -76,14 +78,20 @@ struct MonitorSettings: View {
                 VStack(alignment: .leading, spacing: 7) {
                     sectionHeading("הפעלה", symbol: "power")
                     settingGroup {
-                        settingRow("פתיחה בכניסה למערכת") {
-                            Toggle("פתיחה בכניסה למערכת", isOn: Binding(
-                                get: { thermal.loginEnabled },
-                                set: { thermal.setLoginEnabled($0) }
-                            ))
-                            .toggleStyle(.switch)
-                            .disabled(thermal.isSimulating)
-                            .accessibilityIdentifier("launchAtLogin")
+                        if #available(macOS 13, *) {
+                            settingRow("פתיחה בכניסה למערכת") {
+                                Toggle("פתיחה בכניסה למערכת", isOn: Binding(
+                                    get: { thermal.loginEnabled },
+                                    set: { thermal.setLoginEnabled($0) }
+                                ))
+                                .toggleStyle(.switch)
+                                .disabled(thermal.isSimulating)
+                                .accessibilityIdentifier("launchAtLogin")
+                            }
+                        } else {
+                            Text("לפתיחה בכניסה למערכת, הוסיפו את האפליקציה בהעדפות המערכת ← משתמשים וקבוצות ← פריטי התחברות.")
+                                .font(.caption)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if let error = thermal.loginError {
