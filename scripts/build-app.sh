@@ -7,10 +7,12 @@ case "$configuration" in
     release)
         destination="$PWD/dist/Mac Thermal Monitor.app"
         identifier=com.razmaz.MacThermalMonitor
+        architectures=(arm64 x86_64)
         ;;
     debug)
         destination="$PWD/dist/debug/Mac Thermal Monitor.app"
         identifier=com.razmaz.MacThermalMonitor.Debug
+        architectures=("$(uname -m)")
         ;;
     *)
         printf 'Usage: %s [release|debug]\n' "$0" >&2
@@ -18,18 +20,32 @@ case "$configuration" in
         ;;
 esac
 
-swift build --arch arm64 --configuration "$configuration"
-binary_directory="$(swift build --arch arm64 --configuration "$configuration" --show-bin-path)"
+executables=()
+for architecture in "${architectures[@]}"; do
+    build_options=(--arch "$architecture" --configuration "$configuration" --scratch-path "$PWD/.build/$architecture")
+    swift build "${build_options[@]}"
+    binary_directory="$(swift build "${build_options[@]}" --show-bin-path)"
+    executables+=("$binary_directory/MacThermalMonitor")
+done
+
 temporary_directory="$(mktemp -d)"
 trap 'rm -rf "$temporary_directory"' EXIT
 app="$temporary_directory/Mac Thermal Monitor.app"
+executable="$app/Contents/MacOS/MacThermalMonitor"
 
 mkdir -p "$app/Contents/MacOS"
-install -m 755 "$binary_directory/MacThermalMonitor" "$app/Contents/MacOS/MacThermalMonitor"
+if [[ "$configuration" == release ]]; then
+    xcrun lipo -create "${executables[@]}" -output "$executable"
+    for architecture in "${architectures[@]}"; do
+        xcrun lipo "$executable" -verify_arch "$architecture"
+    done
+else
+    install -m 755 "${executables[0]}" "$executable"
+fi
 install -m 644 Packaging/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $identifier" "$app/Contents/Info.plist"
 codesign --force --sign - --identifier "$identifier" "$app"
-codesign --verify --strict "$app"
+codesign --verify --strict --all-architectures "$app"
 
 mkdir -p "$(dirname "$destination")"
 rm -rf "$destination"
