@@ -17,7 +17,7 @@ internal sealed class DashboardForm : Form
     private static readonly Rectangle HeatCard = new(16, 65, 354, 321);
     private static readonly Rectangle MemoryCard = new(16, 398, 354, 112);
     private static readonly Rectangle ActivityCard = new(16, 522, 354, 92);
-    private static readonly Rectangle AdviceCard = new(32, 311, 322, 64);
+    private static readonly Rectangle AdviceCard = new(32, 317, 322, 64);
     private static readonly Rectangle BadgeBounds = new(115, 216, 156, 24);
     private static readonly Rectangle MemoryTrack = new(32, 488, 322, 7);
     private static readonly PointF DialCenter = new(193, 239);
@@ -27,6 +27,7 @@ internal sealed class DashboardForm : Form
     private static readonly float[] Boundaries =
         [10, (float)MetricsRules.FairBoundary, (float)MetricsRules.SeriousBoundary, (float)MetricsRules.CriticalBoundary, 130];
     private static readonly string[] BandNames = ["ירוק", "צהוב", "כתום", "אדום"];
+    private static readonly string[] BandTitles = ["נמוך", "בינוני", "גבוה", "גבוה מאוד"];
 
     private readonly List<(Control Control, Rectangle Bounds, float FontSize, FontStyle Weight)> elements = [];
     private readonly List<Font> fonts = [];
@@ -45,7 +46,8 @@ internal sealed class DashboardForm : Form
     private readonly Label memoryCapacity;
     private readonly Label[] activityText;
     private readonly Label[] activityIcons;
-    private readonly Label[] levelIndicators;
+    private readonly Label bandHeading;
+    private readonly Label[] bandIndicators;
 
     private DashboardPalette palette = new(false);
     private MetricsSnapshot? snapshot;
@@ -90,15 +92,17 @@ internal sealed class DashboardForm : Form
         nextBand = LabelAt("temperatureColorDistance", "", new(103, 240, 180, 23), 12, FontStyle.Bold,
             ContentAlignment.MiddleCenter, muted: true, rightToLeft: true);
 
-        levelIndicators = Levels.Select((level, index) =>
+        bandHeading = LabelAt("temperatureBandHeading", "טווח הטמפרטורה", new(32, 259, 320, 15),
+            11, FontStyle.Bold, muted: true);
+        bandIndicators = Levels.Select((level, index) =>
         {
             var bounds = IndicatorBounds(index);
-            return LabelAt($"thermalLevel.{level}", LevelTitle(level), new(bounds.X, bounds.Y + 10, bounds.Width, 22),
+            return LabelAt($"temperatureBand.{level}", BandTitles[index], new(bounds.X, bounds.Y + 10, bounds.Width, 22),
                 12, FontStyle.Bold, ContentAlignment.MiddleCenter, rightToLeft: true);
         }).ToArray();
 
-        adviceTitle = LabelAt("adviceHeading", "המלצה לפי מצב החום", new(52, 314, 272, 20), 12, FontStyle.Bold);
-        adviceBody = LabelAt("currentThermalAdvice", "", new(42, 334, 282, 39), 14,
+        adviceTitle = LabelAt("adviceHeading", "המלצה לפי מצב החום", new(52, 320, 272, 20), 12, FontStyle.Bold);
+        adviceBody = LabelAt("currentThermalAdvice", "", new(42, 340, 282, 39), 14,
             align: ContentAlignment.TopRight);
         adviceBody.AutoEllipsis = false;
 
@@ -306,6 +310,7 @@ internal sealed class DashboardForm : Form
             memoryCapacity.Text = string.Empty;
         }
 
+        UpdateTemperatureBands();
         UpdateAdvice(level);
         UpdateActivity();
     }
@@ -322,12 +327,20 @@ internal sealed class DashboardForm : Form
             _ => "מצב החום אינו זמין כרגע.",
         };
 
+    }
+
+    private ThermalLevel TemperatureBand => MetricsRules.ThermalLevelFor(snapshot?.MedianCpuCelsius);
+
+    private void UpdateTemperatureBands()
+    {
+        var currentBand = TemperatureBand;
+        bandHeading.Text = currentBand == ThermalLevel.Unknown ? "הטמפרטורה לא זמינה" : "טווח הטמפרטורה";
         for (int index = 0; index < Levels.Length; index++)
         {
-            bool isCurrent = Levels[index] == level;
-            var indicator = levelIndicators[index];
-            indicator.ForeColor = isCurrent ? palette.Thermal(level) : palette.Muted;
-            indicator.AccessibleDescription = isCurrent ? "מצב החום הנוכחי" : null;
+            bool selected = Levels[index] == currentBand;
+            var indicator = bandIndicators[index];
+            indicator.ForeColor = selected ? palette.Thermal(currentBand) : palette.Muted;
+            indicator.AccessibleDescription = selected ? "הטווח הנוכחי" : null;
         }
     }
 
@@ -493,7 +506,7 @@ internal sealed class DashboardForm : Form
         using var advicePath = Rounded(AdviceCard, 9);
         e.Graphics.FillPath(adviceFill, advicePath);
         using var adviceIcon = new Pen(adviceTint, 1.3f);
-        e.Graphics.DrawArc(adviceIcon, 333, 320, 12, 7, 150, 260);
+        e.Graphics.DrawArc(adviceIcon, 333, 326, 12, 7, 150, 260);
         e.Graphics.DrawLine(adviceIcon, 333, 325, 343, 321);
         e.Graphics.Restore(state);
     }
@@ -508,7 +521,7 @@ internal sealed class DashboardForm : Form
     }
 
     private static Rectangle IndicatorBounds(int index) =>
-        new(32 + (Levels.Length - 1 - index) * 82, 270, 76, 33);
+        new(32 + (Levels.Length - 1 - index) * 82, 275, 76, 33);
 
     private void DrawThermalStatus(Graphics graphics)
     {
@@ -517,11 +530,12 @@ internal sealed class DashboardForm : Form
         using var badgeFill = new SolidBrush(Color.FromArgb(28, palette.Thermal(current)));
         graphics.FillPath(badgeFill, badge);
 
+        var currentBand = TemperatureBand;
         for (int index = 0; index < Levels.Length; index++)
         {
             var bounds = IndicatorBounds(index);
             var tint = palette.Thermal(Levels[index]);
-            bool selected = Levels[index] == current;
+            bool selected = Levels[index] == currentBand;
             using var path = Rounded(bounds, 7);
             using var fill = new SolidBrush(Color.FromArgb(selected ? 30 : 12, tint));
             using var border = new Pen(Color.FromArgb(selected ? 100 : 40, tint));

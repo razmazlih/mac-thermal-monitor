@@ -138,6 +138,8 @@ internal static class WindowsSmokeTest
         form.UpdateReading(example with { ThermalLevel = ThermalLevel.Critical });
         Require(advice.Text != seriousAdvice && state.Text.Contains("קריטי"),
             "A change in heat level must update the state and recommendation.");
+        Require(Find<Label>(form, "temperatureBand.Serious").AccessibleDescription is "הטווח הנוכחי",
+            "The temperature band must follow the median independently of the thermal status.");
         form.UpdateReading(example);
         Capture(form, Path.Combine(directory, dark ? "dashboard-dark.png" : "dashboard-light.png"));
         Require(advice.Text == seriousAdvice && state.Text.Contains("גבוה"),
@@ -149,7 +151,7 @@ internal static class WindowsSmokeTest
 
         using var measure = form.CreateGraphics();
         foreach (string name in new[] { "dashboardHeading", "heatHeading", "cpuTemperature", "thermalState",
-            "temperatureColorDistance", "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "liveActivity" })
+            "temperatureColorDistance", "temperatureBandHeading", "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "liveActivity" })
         {
             var label = Find<Label>(form, name);
             var measured = measure.MeasureString(label.Text, label.Font, new SizeF(label.Width, 1000),
@@ -158,6 +160,10 @@ internal static class WindowsSmokeTest
                 && measured.Height <= label.Height + 1,
                 $"Dashboard text '{name}' needs {measured.Height:0.0}px in {label.Height}px at {label.Width}px width.");
         }
+
+        form.UpdateReading(example with { CpuCelsius = null, MedianCpuCelsius = null });
+        Require(Find<Label>(form, "temperatureBand.Serious").AccessibleDescription is null,
+            "Unreported temperature must leave every band unselected.");
     }
 
     private static void Capture(Form form, string path)
