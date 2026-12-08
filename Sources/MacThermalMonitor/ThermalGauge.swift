@@ -3,7 +3,6 @@ import SwiftUI
 struct ThermalGauge: View {
     let level: ThermalLevel
     let medianCelsius: Double?
-    let currentCelsius: Double?
     let isOpen: Bool
     let palette: DashboardPalette
 
@@ -94,35 +93,14 @@ struct ThermalGauge: View {
 
     private var readout: some View {
         VStack(spacing: 3) {
-            HStack(spacing: 8) {
-                VStack(spacing: 0) {
-                    medianReadout
-                    readingLabel("חציון")
-                }
-                .frame(width: 84)
+            medianReadout
+                .frame(height: 52)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("חציון טמפרטורת המעבד")
+                .accessibilityLabel("טמפרטורת המעבד")
                 .accessibilityValue(accessibleValue(medianCelsius))
                 .accessibilityIdentifier("cpuTemperature")
 
-                VStack(spacing: 2) {
-                    Text(currentCelsius.map { "\(formattedCelsius($0))°C" } ?? "—")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.68)
-                        .environment(\.layoutDirection, .leftToRight)
-                    readingLabel("עכשיו")
-                }
-                .frame(width: 50)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("טמפרטורת המעבד עכשיו")
-                .accessibilityValue(accessibleValue(currentCelsius))
-                .accessibilityIdentifier("currentCPUTemperature")
-            }
-            .frame(height: 52)
-
-            Text(level.title)
+            Text("מצב macOS · \(level.title)")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(palette.thermal(level))
                 .padding(.horizontal, 9)
@@ -134,12 +112,6 @@ struct ThermalGauge: View {
             colorDistance
                 .frame(height: 12)
         }
-    }
-
-    private func readingLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(palette.muted)
     }
 
     @ViewBuilder
@@ -185,16 +157,16 @@ struct ThermalGauge: View {
             let degrees = remaining.formatted(.number.precision(.fractionLength(0...1)))
             HStack(spacing: 4) {
                 Circle().fill(palette.thermal(next.tint)).frame(width: 4, height: 4)
-                Text("עוד \u{2066}\(degrees)°\u{2069} ל\(next.title) בסולם")
+                Text("עוד \u{2066}\(degrees)°\u{2069} ל\(next.title) בסולם הטמפרטורה")
                     .font(.system(size: 10, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(palette.muted)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("עוד \(degrees) מעלות לצבע \(next.title) בסולם")
+            .accessibilityLabel("עוד \(degrees) מעלות לצבע \(next.title) בסולם הטמפרטורה")
             .accessibilityIdentifier("temperatureColorDistance")
         } else if medianCelsius != nil {
-            Text("אזור אדום בסולם")
+            Text("אזור אדום בסולם הטמפרטורה")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(palette.muted)
                 .accessibilityIdentifier("temperatureColorDistance")
