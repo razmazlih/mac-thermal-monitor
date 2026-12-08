@@ -147,14 +147,16 @@ internal static class WindowsSmokeTest
         Require(Find<Label>(form, "memoryUsedPercent").Text.Contains("44"),
             "The RAM readout must display the measured fraction.");
 
-        foreach (string name in new[] { "dashboardHeading", "heatHeading", "cpuTemperature",
-            "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "liveActivity" })
+        using var measure = form.CreateGraphics();
+        foreach (string name in new[] { "dashboardHeading", "heatHeading", "cpuTemperature", "thermalState",
+            "temperatureColorDistance", "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "liveActivity" })
         {
             var label = Find<Label>(form, name);
-            Size preferred = label.GetPreferredSize(new Size(label.Width, 0));
+            var measured = measure.MeasureString(label.Text, label.Font, new SizeF(label.Width, 1000),
+                StringFormat.GenericTypographic);
             Require(label.Visible && form.ClientRectangle.Contains(label.Bounds)
-                && preferred.Height <= label.Height + 1,
-                $"Dashboard text '{name}' must fit its visible label.");
+                && measured.Height <= label.Height + 1,
+                $"Dashboard text '{name}' needs {measured.Height:0.0}px in {label.Height}px at {label.Width}px width.");
         }
     }
 

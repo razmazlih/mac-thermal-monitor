@@ -74,7 +74,7 @@ internal sealed class DashboardForm : Form
         ShowInTaskbar = false;
         DoubleBuffered = true;
 
-        LabelAt("dashboardHeading", "מצב המחשב", new(83, 17, 282, 35), 25, FontStyle.Bold);
+        LabelAt("dashboardHeading", "מצב המחשב", new(83, 13, 282, 43), 25, FontStyle.Bold);
         var settings = ButtonAt("openSettings", "⚙", "הגדרות", new(19, 17, 36, 34), 19);
         settings.Click += (_, _) => openSettings();
         hints.SetToolTip(settings, "הגדרות (Ctrl+,)");
@@ -87,7 +87,7 @@ internal sealed class DashboardForm : Form
         thermalBadge = LabelAt("thermalState", "מצב החום · לא זמין", BadgeBounds, 12, FontStyle.Bold,
             ContentAlignment.MiddleCenter, rightToLeft: true);
         hints.SetToolTip(thermalBadge, "הערכה לפי חיישן המעבד או דיווח על האטה עקב חום");
-        nextBand = LabelAt("temperatureColorDistance", "", new(72, 240, 242, 23), 12, FontStyle.Bold,
+        nextBand = LabelAt("temperatureColorDistance", "", new(103, 240, 180, 23), 12, FontStyle.Bold,
             ContentAlignment.MiddleCenter, muted: true, rightToLeft: true);
 
         levelIndicators = Levels.Select((level, index) =>
@@ -282,13 +282,13 @@ internal sealed class DashboardForm : Form
             {
                 nextBandIndex = next;
                 var difference = Boundaries[next] - TruncatedCelsius(temperature);
-                nextBand.Text = $"עוד \u2066{Number(difference)}°\u2069 ל{BandNames[next]} בסולם הטמפרטורה";
+                nextBand.Text = $"עוד \u200E{Number(difference)}°\u200E ל{BandNames[next]} בסולם";
                 var textWidth = Math.Min(nextBand.Width, nextBand.GetPreferredSize(Size.Empty).Width) / scale;
                 nextBandDotX = (DashboardWidth + textWidth) / 2 + 3;
             }
             else
             {
-                nextBand.Text = "אזור אדום בסולם הטמפרטורה";
+                nextBand.Text = "אזור אדום בסולם";
             }
         }
 
@@ -348,7 +348,7 @@ internal sealed class DashboardForm : Form
             items.Add(("לחץ זיכרון מוגבר", "!", palette.Thermal(ThermalLevel.Fair)));
 
         if (snapshot?.HighProcessorLoad is { } load)
-            items.Add(($"עומס מעבד גבוה · \u2066{load:P0}\u2069 מהקיבולת", "◈", palette.Thermal(ThermalLevel.Fair)));
+            items.Add(($"עומס מעבד גבוה · \u200E{load:P0}\u200E", "◈", palette.Thermal(ThermalLevel.Fair)));
 
         if (snapshot?.MemoryChangeGiB is { } change)
         {
@@ -565,7 +565,7 @@ internal sealed class DashboardForm : Form
             graphics.DrawLine(mark, OnDial(angle, DialRadius - 11), OnDial(angle, DialRadius - (major ? 17 : 14)));
         }
 
-        using var ticks = new Font("Consolas", 9, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var ticks = new Font("Consolas", 11, FontStyle.Bold, GraphicsUnit.Pixel);
         using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         for (int index = 0; index < Boundaries.Length; index++)
         {
