@@ -39,7 +39,7 @@ struct ThermalAdvice: View {
             .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
         }
         .padding(9)
-        .frame(minHeight: 53, alignment: .topLeading)
+        .frame(height: 59, alignment: .topLeading)
         .background(tint.opacity(0.048), in: RoundedRectangle(cornerRadius: 9))
     }
 }

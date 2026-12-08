@@ -3,7 +3,8 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class MontereyMenuController: NSObject, NSApplicationDelegate {
+final class MontereyMenuController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private let model = DashboardModel()
     private var statusItem: NSStatusItem?
     private var observation: AnyCancellable?
     private let popover = NSPopover()
@@ -18,7 +19,6 @@ final class MontereyMenuController: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let model = DashboardModel()
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.statusItem = statusItem
         guard let button = statusItem.button else { return }
@@ -30,11 +30,21 @@ final class MontereyMenuController: NSObject, NSApplicationDelegate {
         }
 
         let dashboard = MonitorDashboard(model: model) { [weak self] in
-            self?.popover.performClose(nil)
-            self?.settingsWindow.show(thermal: model.thermal)
+            guard let self else { return }
+            popover.performClose(nil)
+            settingsWindow.show(thermal: model.thermal)
         }
+        popover.delegate = self
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: dashboard)
+    }
+
+    func popoverWillShow(_ notification: Notification) {
+        model.setMenuOpen(true)
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        model.setMenuOpen(false)
     }
 
     @objc private func toggleDashboard() {

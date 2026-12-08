@@ -25,6 +25,7 @@ private struct ModernMonitorApp: App {
     var body: some Scene {
         MenuBarExtra {
             MonitorDashboard(model: model) { settingsWindow.show(thermal: model.thermal) }
+                .background(MenuVisibility(onChange: model.setMenuOpen))
         } label: {
             ThermalStatusIcon(thermal: model.thermal)
         }

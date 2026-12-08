@@ -7,36 +7,32 @@ struct DashboardView: View {
     @ObservedObject var memoryPressure: MemoryPressureMonitor
     let openSettings: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
-    private let ink = Color(red: 0.94, green: 0.97, blue: 1)
-    private let muted = Color(red: 0.62, green: 0.71, blue: 0.81)
+    private var palette: DashboardPalette { DashboardPalette(scheme: colorScheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             card {
                 metricTitle("חום המחשב", icon: "thermometer.medium")
-                ThermalGauge(level: thermal.level, celsius: model.cpuCelsius, isOpen: model.isOpen)
+                ThermalGauge(level: thermal.level, celsius: model.cpuCelsius, isOpen: model.isOpen, palette: palette)
             }
-            .panelEntrance(open: model.isOpen, reduceMotion: reduceMotion, delay: 0)
             card {
                 metricTitle("שימוש בזיכרון", icon: "memorychip")
-                MemoryGauge(memory: model.memory)
+                MemoryGauge(memory: model.memory, palette: palette)
             }
-            .panelEntrance(open: model.isOpen, reduceMotion: reduceMotion, delay: 0.035)
             card {
                 LiveActivityView(thermal: thermal.level, recentThermalChange: thermal.recentChange,
                                  pressure: memoryPressure.level, memoryChange: model.memoryChange,
-                                 highProcessorLoad: model.highProcessorLoad)
+                                 highProcessorLoad: model.highProcessorLoad, palette: palette)
             }
-            .panelEntrance(open: model.isOpen, reduceMotion: reduceMotion, delay: 0.07)
             HStack {
                 Spacer()
                 Button("יציאה") { NSApp.terminate(nil) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(muted)
+                    .foregroundStyle(palette.muted)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .accessibilityIdentifier("quitMonitor")
@@ -45,15 +41,13 @@ struct DashboardView: View {
         .padding(16)
         .frame(width: 386)
         .fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(ink)
+        .foregroundStyle(palette.ink)
         .background {
             LinearGradient(
-                colors: [Color(red: 0.075, green: 0.105, blue: 0.16), Color(red: 0.037, green: 0.05, blue: 0.083)],
+                colors: [palette.surfaceTop, palette.surfaceBottom],
                 startPoint: .topTrailing, endPoint: .bottomLeading
             )
         }
-        .environment(\.colorScheme, .dark)
-        .background(MenuVisibility(onChange: model.setMenuOpen))
     }
 
     private var header: some View {
@@ -66,8 +60,8 @@ struct DashboardView: View {
                 Image(systemName: "gearshape")
                     .font(.system(size: 14, weight: .medium))
                     .frame(width: 36, height: 34)
-                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.1)))
+                    .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.cardEdge))
             }
             .buttonStyle(.plain)
             .keyboardShortcut(",", modifiers: .command)
@@ -82,7 +76,7 @@ struct DashboardView: View {
     private func metricTitle(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(muted)
+            .foregroundStyle(palette.muted)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -90,16 +84,13 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 8, content: content)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.053), in: RoundedRectangle(cornerRadius: 17))
-            .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.white.opacity(0.10)).allowsHitTesting(false))
-    }
-}
-
-private extension View {
-    func panelEntrance(open: Bool, reduceMotion: Bool, delay: Double) -> some View {
-        opacity(open || reduceMotion ? 1 : 0.88)
-            .offset(y: open || reduceMotion ? 0 : 4)
-            .animation(open && !reduceMotion ? .easeOut(duration: 0.25).delay(delay) : nil, value: open)
+            .background {
+                RoundedRectangle(cornerRadius: 17)
+                    .fill(LinearGradient(colors: [palette.cardSheen, palette.card], startPoint: .topTrailing,
+                                         endPoint: .bottomLeading))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 17))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(palette.cardEdge).allowsHitTesting(false))
     }
 }
 
@@ -107,8 +98,7 @@ private struct MemoryGauge: View {
     let memory: SystemMemoryUsage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let cyan = Color(red: 0.36, green: 0.89, blue: 1)
-    private let muted = Color(red: 0.62, green: 0.71, blue: 0.81)
+    let palette: DashboardPalette
 
     var body: some View {
         VStack(spacing: 10) {
@@ -123,25 +113,27 @@ private struct MemoryGauge: View {
                 }
                 .monospacedDigit()
                 .environment(\.layoutDirection, .leftToRight)
-                .foregroundStyle(cyan)
+                .foregroundStyle(palette.memoryText)
                 .accessibilityIdentifier("memoryUsedPercent")
 
                 Spacer()
                 if let memory {
                     Text("\(gigabytes(memory.usedBytes, precise: true)) מתוך \(gigabytes(memory.totalBytes, precise: false)) GB")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(muted)
+                        .foregroundStyle(palette.muted)
                         .monospacedDigit()
                         .accessibilityIdentifier("memoryUsedCapacity")
                 }
             }
 
+            .frame(height: 39, alignment: .center)
+
             GeometryReader { proxy in
-                Capsule().fill(.white.opacity(0.10))
+                Capsule().fill(palette.rule.opacity(0.13))
                     .overlay(alignment: .leading) {
                         if let memory, memory.fraction > 0 {
                             Capsule()
-                                .fill(LinearGradient(colors: [cyan, Color(red: 0.34, green: 0.57, blue: 1)],
+                                .fill(LinearGradient(colors: [palette.memoryLeading, palette.memoryTrailing],
                                                      startPoint: .leading, endPoint: .trailing))
                                 .frame(width: proxy.size.width * memory.fraction)
                         }

@@ -6,6 +6,7 @@ struct LiveActivityView: View {
     let pressure: MemoryPressureLevel
     let memoryChange: Double?
     let highProcessorLoad: Double?
+    let palette: DashboardPalette
 
     private struct Event {
         let title: String
@@ -13,30 +14,30 @@ struct LiveActivityView: View {
         let color: Color
     }
 
-    private let slate = Color(red: 0.62, green: 0.71, blue: 0.81)
-    private let yellow = Color(red: 1, green: 0.75, blue: 0.43)
-    private let cyan = Color(red: 0.36, green: 0.89, blue: 1)
-    private let green = Color(red: 0.36, green: 0.94, blue: 0.75)
-
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Label("מה קורה עכשיו", systemImage: "waveform.path")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(slate)
+                .foregroundStyle(palette.muted)
                 .accessibilityAddTraits(.isHeader)
 
-            ForEach(Array(events.enumerated()), id: \.offset) { _, event in
-                Label {
-                    Text(event.title)
-                        .font(.system(size: 12, weight: .medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: event.icon)
-                        .foregroundStyle(event.color)
-                        .frame(width: 15)
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+                    Label {
+                        Text(event.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    } icon: {
+                        Image(systemName: event.icon)
+                            .foregroundStyle(event.color)
+                            .frame(width: 15)
+                    }
+                    .frame(height: 16, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
             }
+            .frame(height: 37, alignment: .topLeading)
         }
         .accessibilityIdentifier("liveActivity")
     }
@@ -46,17 +47,17 @@ struct LiveActivityView: View {
         if !active.isEmpty { return Array(active.prefix(2)) }
 
         if thermal == .unknown || pressure == .unknown {
-            return [Event(title: "נתוני העומס זמינים חלקית", icon: "info.circle", color: slate)]
+            return [Event(title: "נתוני העומס זמינים חלקית", icon: "info.circle", color: palette.muted)]
         }
-        return [Event(title: "לחץ הזיכרון תקין כרגע", icon: "checkmark.circle", color: green)]
+        return [Event(title: "לחץ הזיכרון תקין כרגע", icon: "checkmark.circle", color: palette.thermal(.nominal))]
     }
 
     private var thermalEvent: Event? {
         switch recentThermalChange {
         case .up:
-            Event(title: "העומס התרמי עלה לדרגה ״\(thermal.title)״", icon: "arrow.up.right", color: yellow)
+            Event(title: "העומס התרמי עלה לדרגה ״\(thermal.title)״", icon: "arrow.up.right", color: palette.thermal(.fair))
         case .down:
-            Event(title: "העומס התרמי ירד לדרגה ״\(thermal.title)״", icon: "arrow.down.right", color: green)
+            Event(title: "העומס התרמי ירד לדרגה ״\(thermal.title)״", icon: "arrow.down.right", color: palette.thermal(.nominal))
         case nil:
             nil
         }
@@ -65,9 +66,9 @@ struct LiveActivityView: View {
     private var pressureEvent: Event? {
         switch pressure {
         case .critical:
-            Event(title: "לחץ זיכרון קריטי · כדאי לסגור יישומים כבדים", icon: "exclamationmark.circle", color: .pink)
+            Event(title: "לחץ זיכרון קריטי · כדאי לסגור יישומים כבדים", icon: "exclamationmark.circle", color: palette.thermal(.critical))
         case .warning:
-            Event(title: "macOS מדווחת על לחץ זיכרון מוגבר", icon: "exclamationmark.circle", color: yellow)
+            Event(title: "macOS מדווחת על לחץ זיכרון מוגבר", icon: "exclamationmark.circle", color: palette.thermal(.fair))
         case .normal, .unknown:
             nil
         }
@@ -76,14 +77,14 @@ struct LiveActivityView: View {
     private var processorEvent: Event? {
         guard let highProcessorLoad else { return nil }
         let percent = highProcessorLoad.formatted(.percent.precision(.fractionLength(0)))
-        return Event(title: "עומס מעבד גבוה · \(percent) מהקיבולת הכוללת", icon: "cpu", color: yellow)
+        return Event(title: "עומס מעבד גבוה · \(percent) מהקיבולת הכוללת", icon: "cpu", color: palette.thermal(.fair))
     }
 
     private var memoryTrendEvent: Event? {
         guard let memoryChange else { return nil }
         let gigabytes = abs(memoryChange).formatted(.number.precision(.fractionLength(1)))
         return memoryChange > 0
-            ? Event(title: "השימוש ב־RAM עלה ב־\(gigabytes) GB לאחרונה", icon: "arrow.up.right", color: cyan)
-            : Event(title: "השימוש ב־RAM ירד ב־\(gigabytes) GB לאחרונה", icon: "arrow.down.right", color: cyan)
+            ? Event(title: "השימוש ב־RAM עלה ב־\(gigabytes) GB לאחרונה", icon: "arrow.up.right", color: palette.memoryText)
+            : Event(title: "השימוש ב־RAM ירד ב־\(gigabytes) GB לאחרונה", icon: "arrow.down.right", color: palette.memoryText)
     }
 }

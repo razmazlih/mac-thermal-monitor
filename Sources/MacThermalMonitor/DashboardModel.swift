@@ -5,49 +5,92 @@ final class DashboardModel: ObservableObject {
     let thermal = ThermalMonitor()
     let memoryPressure = MemoryPressureMonitor()
     @Published private(set) var isOpen = false
-    @Published private(set) var cpuCelsius: Double?
-    @Published private(set) var memory: SystemMemoryUsage?
-    @Published private(set) var memoryChange: Double?
-    @Published private(set) var highProcessorLoad: Double?
+    @Published private var reading: DashboardReading?
 
-    private let temperatureSensor = CPUTemperatureSensor()
-    private var trend = MemoryTrend()
-    private var processor = ProcessorLoad()
+    var cpuCelsius: Double? { reading?.cpuCelsius }
+    var memory: SystemMemoryUsage? { reading?.memory }
+    var memoryChange: Double? { reading?.memoryChange }
+    var highProcessorLoad: Double? {
+        guard isOpen, let reading, reading.session == session else { return nil }
+        return reading.highProcessorLoad
+    }
 
+    private let sampler = DashboardSampler()
+    private var session: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
+
+    deinit {
+        samplingTask?.cancel()
+    }
 
     func setMenuOpen(_ isOpen: Bool) {
         guard self.isOpen != isOpen else { return }
+        if isOpen { session &+= 1 }
         self.isOpen = isOpen
         guard isOpen else {
             samplingTask?.cancel()
             samplingTask = nil
-            processor = ProcessorLoad()
-            highProcessorLoad = nil
             return
         }
 
         thermal.refreshThermalLevel()
         memoryPressure.refresh()
-        sampleUsage()
-        samplingTask = Task { [weak self] in
+        samplingTask = Task { [weak self, sampler, session] in
             while !Task.isCancelled {
+                guard let reading = await sampler.sample(session: session), !Task.isCancelled,
+                      self?.publish(reading) == true else { return }
                 do {
                     try await MonitorTimer.sleep(seconds: 2, tolerance: 0.25)
                 } catch {
                     return
                 }
-                guard let self, !Task.isCancelled else { return }
-                self.sampleUsage()
             }
         }
     }
 
-    private func sampleUsage() {
-        cpuCelsius = temperatureSensor.sampleCelsius()
-        let sample = SystemMemoryUsage.current()
-        memory = sample
-        memoryChange = trend.record(sample, at: ProcessInfo.processInfo.systemUptime)
-        highProcessorLoad = processor.sampleSustainedLoad()
+    private func publish(_ sample: DashboardReading) -> Bool {
+        guard isOpen, sample.session == session else { return false }
+        if reading?.session == session {
+            reading = sample
+        } else {
+            // Show the first reading without interrupting the native window transition.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { reading = sample }
+        }
+        return true
+    }
+}
+
+private struct DashboardReading: Sendable {
+    let session: UInt64
+    let cpuCelsius: Double?
+    let memory: SystemMemoryUsage?
+    let memoryChange: Double?
+    let highProcessorLoad: Double?
+}
+
+private actor DashboardSampler {
+    private lazy var temperatureSensor = CPUTemperatureSensor()
+    private var trend = MemoryTrend()
+    private var processor = ProcessorLoad()
+    private var session: UInt64?
+
+    func sample(session: UInt64) -> DashboardReading? {
+        guard !Task.isCancelled else { return nil }
+        if self.session != session {
+            processor = ProcessorLoad()
+            self.session = session
+        }
+
+        let cpuCelsius = temperatureSensor.sampleCelsius()
+        let memory = SystemMemoryUsage.current()
+        let highProcessorLoad = processor.sampleSustainedLoad()
+        guard !Task.isCancelled else { return nil }
+        return DashboardReading(
+            session: session, cpuCelsius: cpuCelsius, memory: memory,
+            memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime),
+            highProcessorLoad: highProcessorLoad
+        )
     }
 }

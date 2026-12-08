@@ -17,6 +17,7 @@ struct MenuVisibility: NSViewRepresentable {
     // MenuBarExtra can keep its SwiftUI content mounted after ordering the window out.
     final class WindowObserver: NSView {
         var onChange: ((Bool) -> Void)?
+        private var reportPending = false
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if let window {
@@ -42,8 +43,11 @@ struct MenuVisibility: NSViewRepresentable {
         }
 
         private func reportVisibility() {
+            guard !reportPending else { return }
+            reportPending = true
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                self.reportPending = false
                 self.onChange?(self.window?.isKeyWindow == true)
             }
         }
