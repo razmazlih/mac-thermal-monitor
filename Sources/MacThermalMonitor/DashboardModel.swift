@@ -50,6 +50,7 @@ final class DashboardModel: ObservableObject {
 
     private func publish(_ sample: DashboardReading) -> Bool {
         guard isOpen, sample.session == session else { return false }
+        thermal.refreshThermalLevel()
         if reading?.session == session {
             reading = sample
         } else {

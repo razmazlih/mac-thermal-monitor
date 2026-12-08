@@ -8,7 +8,7 @@ struct ThermalGauge: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let scale: [ThermalLevel] = [.nominal, .fair, .serious, .critical]
+    private var cpuBand: TemperatureScale.Band? { TemperatureScale.band(for: medianCelsius) }
 
     var body: some View {
         VStack(spacing: 9) {
@@ -23,11 +23,17 @@ struct ThermalGauge: View {
             }
             .frame(maxWidth: .infinity)
 
-            HStack(spacing: 4) {
-                ForEach(scale, id: \.self) { step in
-                    levelIndicator(step)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(cpuBand == nil ? "טמפרטורת המעבד לא זמינה" : "טווח טמפרטורת המעבד")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(palette.muted)
+                HStack(spacing: 4) {
+                    ForEach(TemperatureScale.Band.allCases, id: \.self) { band in
+                        bandIndicator(band)
+                    }
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: cpuBand)
 
             ThermalAdvice(level: level, tint: palette.thermal(level))
         }
@@ -179,14 +185,14 @@ struct ThermalGauge: View {
             .monospacedDigit()
     }
 
-    private func levelIndicator(_ step: ThermalLevel) -> some View {
-        let isCurrent = step == level
-        let tint = palette.thermal(step)
+    private func bandIndicator(_ band: TemperatureScale.Band) -> some View {
+        let isCurrent = band == cpuBand
+        let tint = palette.thermal(band.tint)
         return VStack(spacing: 5) {
             Capsule()
                 .fill(tint.opacity(isCurrent ? 1 : 0.5))
                 .frame(width: isCurrent ? 17 : 8, height: 3)
-            Text(step.title)
+            Text(band.rangeTitle)
                 .font(.system(size: 10, weight: isCurrent ? .bold : .medium))
                 .foregroundStyle(isCurrent ? tint : palette.muted)
                 .lineLimit(1)
@@ -199,9 +205,9 @@ struct ThermalGauge: View {
                 .strokeBorder(tint.opacity(isCurrent ? 0.27 : 0.07))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(step.title)
+        .accessibilityLabel(band.rangeTitle)
         .accessibilityAddTraits(isCurrent ? [.isStaticText, .isSelected] : .isStaticText)
-        .accessibilityIdentifier("thermalLevel.\(step.rawValue)")
+        .accessibilityIdentifier("cpuTemperatureBand.\(band)")
     }
 }
 
@@ -234,6 +240,15 @@ private extension TemperatureScale.Band {
         case .yellow: .fair
         case .orange: .serious
         case .red: .critical
+        }
+    }
+
+    var rangeTitle: String {
+        switch self {
+        case .green: "נמוך"
+        case .yellow: "בינוני"
+        case .orange: "גבוה"
+        case .red: "גבוה מאוד"
         }
     }
 

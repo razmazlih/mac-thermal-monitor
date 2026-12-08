@@ -20,6 +20,20 @@ final class TemperatureScaleTests: XCTestCase {
 }
 
 extension TemperatureScaleTests {
+    func testCurrentBandFollowsLiveReadingAcrossEveryBoundary() {
+        XCTAssertEqual(TemperatureScale.band(for: 4), .green)
+        XCTAssertEqual(TemperatureScale.band(for: 64.99), .green)
+        XCTAssertEqual(TemperatureScale.band(for: 65), .yellow)
+        XCTAssertEqual(TemperatureScale.band(for: 79.99), .yellow)
+        XCTAssertEqual(TemperatureScale.band(for: 80), .orange)
+        XCTAssertEqual(TemperatureScale.band(for: 104.99), .orange)
+        XCTAssertEqual(TemperatureScale.band(for: 105), .red)
+        XCTAssertEqual(TemperatureScale.band(for: 135), .red)
+        XCTAssertNil(TemperatureScale.band(for: nil))
+        XCTAssertNil(TemperatureScale.band(for: .nan))
+        XCTAssertNil(TemperatureScale.band(for: .infinity))
+    }
+
     func testNextColorAdvancesAtEachVisualBoundary() {
         XCTAssertEqual(TemperatureScale.nextBand(after: 57), .yellow)
         XCTAssertEqual(TemperatureScale.nextBand(after: 64.99), .yellow)
