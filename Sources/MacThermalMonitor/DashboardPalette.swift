@@ -13,8 +13,6 @@ struct DashboardPalette {
     var cardEdge: Color { dark ? rgb(0xc1d6f4).opacity(0.17) : rgb(0x5f83b3).opacity(0.24) }
     var cardSheen: Color { dark ? .white.opacity(0.035) : .white.opacity(0.8) }
     var controlFill: Color { dark ? rgb(0xaac4ec).opacity(0.10) : rgb(0x5276af).opacity(0.08) }
-    var controlHover: Color { dark ? .white.opacity(0.08) : rgb(0x345a8e).opacity(0.08) }
-    var focusRing: Color { dark ? rgb(0xcbdcff) : rgb(0x255db8) }
     var rule: Color { dark ? rgb(0xd5e4fa) : rgb(0x264469) }
     var memoryText: Color { dark ? rgb(0x78e3ff) : rgb(0x10609c) }
     var memoryLeading: Color { dark ? rgb(0x6edcff) : rgb(0x1385bf) }

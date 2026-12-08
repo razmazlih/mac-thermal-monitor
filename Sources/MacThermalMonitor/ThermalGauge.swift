@@ -8,7 +8,6 @@ struct ThermalGauge: View {
     let palette: DashboardPalette
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var previewLevel: ThermalLevel?
 
     private let scale: [ThermalLevel] = [.nominal, .fair, .serious, .critical]
 
@@ -27,16 +26,13 @@ struct ThermalGauge: View {
 
             HStack(spacing: 4) {
                 ForEach(scale, id: \.self) { step in
-                    levelButton(step)
+                    levelIndicator(step)
                 }
             }
 
-            ThermalAdvice(level: previewLevel ?? level, isPreview: previewLevel != nil,
-                          tint: palette.thermal(previewLevel ?? level))
+            ThermalAdvice(level: level, tint: palette.thermal(level))
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: level)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: previewLevel)
-        .onChange(of: level) { _ in previewLevel = nil }
     }
 
     private var dial: some View {
@@ -211,55 +207,29 @@ struct ThermalGauge: View {
             .monospacedDigit()
     }
 
-    private func levelButton(_ step: ThermalLevel) -> some View {
-        let selected = step == (previewLevel ?? level)
-        return Button {
-            previewLevel = step == level || step == previewLevel ? nil : step
-        } label: {
-            VStack(spacing: 5) {
-                Capsule()
-                    .fill(palette.thermal(step).opacity(step == level ? 1 : 0.5))
-                    .frame(width: step == level ? 17 : 8, height: 3)
-                Text(step.title)
-                    .font(.system(size: 10, weight: selected ? .bold : .medium))
-                    .foregroundStyle(selected ? palette.thermal(step) : palette.muted)
-                    .lineLimit(1)
-            }
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-            .background(palette.thermal(step).opacity(selected ? 0.10 : 0.027),
-                        in: RoundedRectangle(cornerRadius: 7))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(palette.thermal(step).opacity(selected ? 0.27 : 0.07))
-            }
+    private func levelIndicator(_ step: ThermalLevel) -> some View {
+        let isCurrent = step == level
+        let tint = palette.thermal(step)
+        return VStack(spacing: 5) {
+            Capsule()
+                .fill(tint.opacity(isCurrent ? 1 : 0.5))
+                .frame(width: isCurrent ? 17 : 8, height: 3)
+            Text(step.title)
+                .font(.system(size: 10, weight: isCurrent ? .bold : .medium))
+                .foregroundStyle(isCurrent ? tint : palette.muted)
+                .lineLimit(1)
         }
-        .buttonStyle(ThermalLevelButtonStyle(reduceMotion: reduceMotion, palette: palette))
-        .help("המלצת Apple למצב \(step.title)")
-        .accessibilityLabel("המלצת Apple למצב \(step.title)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("thermalAdvice.\(step.rawValue)")
-    }
-
-}
-
-private struct ThermalLevelButtonStyle: ButtonStyle {
-    let reduceMotion: Bool
-    let palette: DashboardPalette
-    @State private var hovering = false
-    @Environment(\.isFocused) private var focused
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(palette.controlHover.opacity(hovering ? 1 : 0), in: RoundedRectangle(cornerRadius: 7))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7).strokeBorder(palette.focusRing.opacity(focused ? 0.7 : 0))
-            }
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering)
-            .onHover { hovering = $0 }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(tint.opacity(isCurrent ? 0.10 : 0.027), in: RoundedRectangle(cornerRadius: 7))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(tint.opacity(isCurrent ? 0.27 : 0.07))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(step.title)
+        .accessibilityAddTraits(isCurrent ? [.isStaticText, .isSelected] : .isStaticText)
+        .accessibilityIdentifier("thermalLevel.\(step.rawValue)")
     }
 }
 

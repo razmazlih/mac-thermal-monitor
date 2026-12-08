@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ThermalAdvice: View {
     let level: ThermalLevel
-    let isPreview: Bool
     let tint: Color
 
     private let guide = URL(string: "https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/RespondToThermalStateChanges.html")!
@@ -16,7 +15,7 @@ struct ThermalAdvice: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(isPreview ? "המלצת Apple · \(level.title)" : "לפי הנחיות Apple")
+                Text("לפי הנחיות Apple")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(tint)
                 Text(level.appleAdvice)
