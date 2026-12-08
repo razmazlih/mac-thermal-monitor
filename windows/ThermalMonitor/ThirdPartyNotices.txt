@@ -1,0 +1,19 @@
+Thermal Monitor for Windows uses the unmodified LibreHardwareMonitorLib 0.9.6.
+LibreHardwareMonitor is distributed under the Mozilla Public License 2.0.
+See LibreHardwareMonitor-LICENSE.txt for that license and other attribution.
+The corresponding source code is available at:
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+
+The bundled .NET runtime and System.Management are licensed under the MIT license.
+Source, license, and third-party notices:
+https://github.com/dotnet/runtime/tree/v10.0.15
+https://github.com/dotnet/runtime/blob/v10.0.15/LICENSE.TXT
+https://github.com/dotnet/runtime/blob/v10.0.15/THIRD-PARTY-NOTICES.TXT
+
+Windows Forms is licensed under the MIT license.
+Source and license:
+https://github.com/dotnet/winforms/tree/v10.0.15
+https://github.com/dotnet/winforms/blob/v10.0.15/LICENSE.TXT
+
+PawnIO is an optional external dependency that is distributed separately.
+https://pawnio.eu/

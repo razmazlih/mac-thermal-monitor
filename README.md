@@ -4,6 +4,8 @@
 
 **למק עם Intel או Apple Silicon · macOS Monterey 12 ומעלה**
 
+[הורדה ל־Windows (מתקין x64)](https://github.com/razmazlih/mac-thermal-monitor/releases/download/windows-v1.0.0/ThermalMonitor-Windows-x64-Setup.exe) · [הוראות התקנה ל־Windows](#windows-install)
+
 ## התקנה ופתיחה ראשונה
 
 1. לחצו על **הורדה למק**.
@@ -27,7 +29,41 @@
 
 [דף הגרסה האחרונה](https://github.com/razmazlih/mac-thermal-monitor/releases/latest) · [פתרונות לבעיות התקנה נוספות](#more-install-help)
 
-## מה רואים באפליקציה
+<a name="windows-install"></a>
+## התקנה ב־Windows
+
+1. הורידו את `ThermalMonitor-Windows-x64-Setup.exe` מ־GitHub. המתקין מיועד ל־Windows 11 ול־Windows 10 22H2 במחשב 64 ביט. בדיקת ההתקנה האוטומטית רצה על Windows x64.
+2. סגרו עותק פתוח של **Thermal Monitor** דרך **יציאה** ליד השעון, ואז פתחו את קובץ ההתקנה. המתקין פועל בחשבון שלכם וכולל את סביבת הריצה של ‎.NET.
+3. בסיום פתחו את **Thermal Monitor** מתפריט **התחל**. אחר כך אפשר להציג את החלונית דרך סמל החום ליד השעון. אם הסמל מוסתר, חפשו אותו מתחת לחץ **^**.
+4. דרך גלגל השיניים אפשר להפעיל התראות, לבחור את ההשהיה להתראה על חום גבוה, או להפעיל פתיחה אוטומטית בכניסה. להסרה, חפשו את האפליקציה ב־**הגדרות → אפליקציות**.
+
+המתקין מגיע ללא חתימת Authenticode. אם SmartScreen מציג אזהרה, בדקו שהקובץ הגיע מדף הגרסה בריפו. אפשר להשוות את הפלט של `Get-FileHash .\ThermalMonitor-Windows-x64-Setup.exe -Algorithm SHA256` לקובץ ה־`.sha256` המצורף. [דף גרסת Windows](https://github.com/razmazlih/mac-thermal-monitor/releases/tag/windows-v1.0.0)
+
+### ניטור ב־Windows
+
+- הקשת מציגה חציון של חמש הדגימות האחרונות שנאספו כשהחלונית פתוחה, ולצידו מוצגת הקריאה האחרונה תחת **עכשיו**. דגימה חסרה מסומנת בקו. מד הזיכרון, עומס המעבד והעדכונים החיים נדגמים מקומית.
+- כאשר זמין חיישן מעבד ישיר, מצב החום מבוסס על ספי 65°, 80° ו־105°C. במחשבים שמדווחים טמפרטורת אזור תרמי דרך Windows, החלונית מזהה את מקור הקריאה. אזור תרמי יכול לייצג רכיב אחר במחשב ולכן הקריאה שלו לא מפעילה את ספי המעבד. אפשר לקבל מצב חום גבוה גם כש־Windows מדווח על האטה עקב חום.
+- אם Windows והחומרה אינם מספקים קריאת חום, מד החום מציג שאין נתון ושאר המדדים ממשיכים להתעדכן. גישה ישירה לחיישני מעבד מסוימים תלויה בדרייבר [PawnIO](https://pawnio.eu/) שהותקן בנפרד ובהרשאת הגישה אליו. מתקין Thermal Monitor לא מתקין את הדרייבר ולא מבקש הרשאות מנהל.
+- החלונית בעברית ומתאימה את עצמה למצב בהיר או כהה של Windows. מדדי החלונית מתרעננים כל כשתי שניות. ברקע מצב החום נבדק כל 30 שניות, והתראה קריטית נשלחת ברגע שהמדידה מזהה אותה. הצגת ההתראות כפופה להגדרות Windows.
+
+### בנייה ובדיקות מקוד המקור ב־Windows
+
+התקינו [‎.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), ‏[PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows) ו־[Inno Setup 6.3 ומעלה](https://jrsoftware.org/isdl.php). מתיקיית הריפו הריצו:
+
+```powershell
+pwsh -File windows/installer/build.ps1
+```
+
+המתקין וקובץ ה־SHA-256 נמצאים ב־`dist/windows/`. על סביבת Windows נקייה אפשר להריץ `pwsh -File windows/installer/smoke.ps1` כדי להתקין, לבדוק את החלונית ומדדי המערכת, ולהסיר את ההתקנה. ה־[workflow של Windows](.github/workflows/windows.yml) מריץ את אותה בדיקה ב־GitHub Actions.
+
+| קובץ | אחריות |
+| --- | --- |
+| [DashboardForm.cs](windows/ThermalMonitor/DashboardForm.cs) | החלונית, הקשת, הזיכרון ועדכוני המצב |
+| [WindowsMetrics.cs](windows/ThermalMonitor/WindowsMetrics.cs), [MetricsRules.cs](windows/ThermalMonitor/MetricsRules.cs) | מדדי מערכת, חציון ומגמות |
+| [MonitorApplication.cs](windows/ThermalMonitor/MonitorApplication.cs), [SettingsForm.cs](windows/ThermalMonitor/SettingsForm.cs) | סמל ליד השעון, תזמון, התראות והגדרות |
+| [WindowsSmokeTest.cs](windows/ThermalMonitor/WindowsSmokeTest.cs), [installer](windows/installer) | בדיקת האפליקציה ואריזת המתקין |
+
+## מה רואים באפליקציה ב־macOS
 
 לחצו על סמל החום בשורת התפריטים כדי לראות את מצב המק במבט אחד.
 

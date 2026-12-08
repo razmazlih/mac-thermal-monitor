@@ -1,0 +1,65 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-smoke:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install the Inno Setup compiler
+        shell: pwsh
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+          $toolDir = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+          $uri = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe'
+          Invoke-WebRequest -Uri $uri -OutFile $download
+          $expected = '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732'
+          if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Inno Setup compiler download failed SHA-256 verification.'
+          }
+          $installer = Start-Process -FilePath $download -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /PORTABLE=1 /DIR=`"$toolDir`"" -PassThru -Wait
+          if ($installer.ExitCode -ne 0) {
+            throw "Inno Setup compiler installer exited with code $($installer.ExitCode)."
+          }
+          "ISCC_PATH=$(Join-Path $toolDir 'ISCC.exe')" >> $env:GITHUB_ENV
+      - name: Package the Windows app
+        shell: pwsh
+        run: ./windows/installer/build.ps1 -InnoCompiler $env:ISCC_PATH
+      - name: Install, run Windows smoke checks and uninstall
+        shell: pwsh
+        run: ./windows/installer/smoke.ps1
+      - name: Upload verified installer and checksum
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: thermal-monitor-windows-x64
+          path: |
+            dist/windows/ThermalMonitor-Windows-x64-Setup.exe
+            dist/windows/ThermalMonitor-Windows-x64-Setup.exe.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload Windows smoke results
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: windows-smoke-results
+          path: dist/windows-smoke/
+          if-no-files-found: ignore

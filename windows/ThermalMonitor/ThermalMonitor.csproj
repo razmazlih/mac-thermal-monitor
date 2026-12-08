@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>1.0.0</Version>
+    <Product>Thermal Monitor</Product>
+    <Description>CPU temperature, processor load, and memory monitor for Windows</Description>
+    <ApplicationIcon>ThermalMonitor.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="System.Management" Version="10.0.15" />
+    <None Update="LibreHardwareMonitor-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="DotNet-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="ThirdPartyNotices.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
