@@ -469,6 +469,7 @@ internal sealed class DashboardForm : Form
             BackColor = Color.Transparent,
             AutoEllipsis = true,
             UseMnemonic = false,
+            UseCompatibleTextRendering = true,
             RightToLeft = align is ContentAlignment.MiddleRight or ContentAlignment.TopRight
                 ? RightToLeft.Yes
                 : RightToLeft.No,
@@ -747,15 +748,20 @@ internal sealed class DashboardForm : Form
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             bool badge = !HitTarget;
             float scale = Font.Size / (HasIndicator || !HitTarget || Plain ? 11f : 19f);
-            const TextFormatFlags textFlags = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter |
-                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            using var textFormat = new StringFormat
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.DirectionRightToLeft,
+                Trimming = StringTrimming.EllipsisCharacter,
+            };
             Color ink = Accent is { } tint && (IsSelected || badge) ? tint : Palette.Muted;
-            var textBounds = ClientRectangle;
+            RectangleF textBounds = ClientRectangle;
             var bounds = new RectangleF(0.5f, 0.5f, ClientSize.Width - 1f, ClientSize.Height - 1f);
 
             if (badge)
             {
-                var width = TextRenderer.MeasureText(Text, Font).Width + 10 * scale;
+                var width = graphics.MeasureString(Text, Font).Width + 10 * scale;
                 bounds.Inflate(-(bounds.Width - width) / 2f, -1);
             }
 
@@ -785,7 +791,8 @@ internal sealed class DashboardForm : Form
                 textBounds.Height -= (int)(9 * scale);
             }
 
-            TextRenderer.DrawText(graphics, Text, Font, textBounds, HitTarget && Accent is null && !Plain ? Palette.Ink : ink, textFlags);
+            using var textBrush = new SolidBrush(HitTarget && Accent is null && !Plain ? Palette.Ink : ink);
+            graphics.DrawString(Text, Font, textBrush, textBounds, textFormat);
 
             if (Focused && ShowFocusCues)
             {

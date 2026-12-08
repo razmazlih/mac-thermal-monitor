@@ -62,6 +62,6 @@ try {
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $shortcut)) {
     throw 'Uninstallation left the executable or Start menu shortcut behind.'
 }
-if ($null -ne (Get-ItemPropertyValue -LiteralPath $startupKey -Name $startupName -ErrorAction SilentlyContinue)) {
+if ((Get-Item -LiteralPath $startupKey).GetValueNames() -contains $startupName) {
     throw 'Uninstallation left the automatic startup entry behind.'
 }

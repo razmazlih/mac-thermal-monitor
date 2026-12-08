@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace ThermalMonitor;
@@ -10,6 +11,9 @@ internal static class WindowsSmokeTest
         string directory = Path.GetDirectoryName(reportPath)!;
         Directory.CreateDirectory(directory);
 
+        Exception? uiFailure = null;
+        ThreadExceptionEventHandler onUiException = (_, eventArgs) => uiFailure ??= eventArgs.Exception;
+        Application.ThreadException += onUiException;
         try
         {
             VerifyAlerts();
@@ -40,6 +44,9 @@ internal static class WindowsSmokeTest
                         VerifySettings(monitor);
                         CaptureDashboard(directory, dark: false);
                         CaptureDashboard(directory, dark: true);
+                        if (uiFailure is not null)
+                            throw new InvalidOperationException("The Windows UI raised a rendering exception.", uiFailure);
+
                         passed = true;
                     }
                     catch (Exception ex)
@@ -69,6 +76,10 @@ internal static class WindowsSmokeTest
         {
             WriteReport(reportPath, new { passed = false, failure = ex.ToString() });
             return 1;
+        }
+        finally
+        {
+            Application.ThreadException -= onUiException;
         }
     }
 
@@ -128,10 +139,16 @@ internal static class WindowsSmokeTest
         Require(advice.Text == actualAdvice, "Selecting the same band again must restore live advice.");
         Require(Find<Label>(form, "cpuTemperature").Text != Find<Label>(form, "currentCPUTemperature").Text,
             "The median and live temperature must have separate readouts.");
-        using var bitmap = new Bitmap(form.Width, form.Height);
-        form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        form.Refresh();
+        _ = DwmFlush();
+        using var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.CopyFromScreen(form.PointToScreen(Point.Empty), Point.Empty, bitmap.Size);
         bitmap.Save(Path.Combine(directory, dark ? "dashboard-dark.png" : "dashboard-light.png"), ImageFormat.Png);
     }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
 
     private static T Find<T>(Control root, string name) where T : Control
         => root.Controls.Find(name, searchAllChildren: true).OfType<T>().Single();
