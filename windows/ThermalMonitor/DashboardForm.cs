@@ -44,6 +44,7 @@ internal sealed class DashboardForm : Form
     private readonly Label adviceBody;
     private readonly Label memoryPercent;
     private readonly Label memoryCapacity;
+    private readonly Label processorUsage;
     private readonly Label[] activityText;
     private readonly Label[] activityIcons;
     private readonly Label bandHeading;
@@ -113,7 +114,9 @@ internal sealed class DashboardForm : Form
             align: ContentAlignment.MiddleLeft, muted: true, rightToLeft: true);
         memoryCapacity.AccessibleName = "זיכרון בשימוש מתוך הקיבולת";
 
-        LabelAt("activityHeading", "מה קורה עכשיו", new(42, 534, 292, 20), 14, FontStyle.Bold, muted: true);
+        LabelAt("activityHeading", "מה קורה עכשיו", new(185, 534, 149, 20), 14, FontStyle.Bold, muted: true);
+        processorUsage = LabelAt("processorUsage", "", new(32, 534, 149, 20), 13,
+            align: ContentAlignment.MiddleLeft, muted: true);
         activityText =
         [
             LabelAt("liveActivity", "", new(37, 554, 293, 23), 14),
@@ -279,7 +282,7 @@ internal sealed class DashboardForm : Form
 
         nextBandIndex = null;
         nextBand.Text = string.Empty;
-        if (median is { } temperature)
+        if (!IsFirmwareReading && median is { } temperature)
         {
             int next = Array.FindIndex(Boundaries, 1, 3, bound => temperature < bound);
             if (next >= 1)
@@ -324,17 +327,23 @@ internal sealed class DashboardForm : Form
             ThermalLevel.Fair => "אם אפשר, הפחיתו עומס מעבד כדי למנוע התחממות נוספת.",
             ThermalLevel.Serious => "דחו משימות כבדות והפחיתו עומס על המעבד והגרפיקה.",
             ThermalLevel.Critical => "עצרו עכשיו משימות לא חיוניות ותנו למחשב להתקרר.",
-            _ => "מצב החום אינו זמין כרגע.",
+            _ when IsFirmwareReading => "מוצגת קריאת חום מאזור תרמי.",
+            _ => "Windows לא סיפק קריאת חום.",
         };
 
     }
 
-    private ThermalLevel TemperatureBand => MetricsRules.ThermalLevelFor(snapshot?.MedianCpuCelsius);
+    private bool IsFirmwareReading => snapshot?.TemperatureSource == TemperatureReading.FirmwareSource;
+
+    private ThermalLevel TemperatureBand => IsFirmwareReading
+        ? ThermalLevel.Unknown
+        : MetricsRules.ThermalLevelFor(snapshot?.MedianCpuCelsius);
 
     private void UpdateTemperatureBands()
     {
         var currentBand = TemperatureBand;
-        bandHeading.Text = currentBand == ThermalLevel.Unknown ? "הטמפרטורה לא זמינה" : "טווח הטמפרטורה";
+        bandHeading.Text = IsFirmwareReading ? "ספי חום למעבד" :
+            currentBand == ThermalLevel.Unknown ? "הטמפרטורה לא זמינה" : "טווח הטמפרטורה";
         for (int index = 0; index < Levels.Length; index++)
         {
             bool selected = Levels[index] == currentBand;
@@ -348,6 +357,9 @@ internal sealed class DashboardForm : Form
     {
         var actual = snapshot?.ThermalLevel ?? ThermalLevel.Unknown;
         var pressure = snapshot?.MemoryPressure ?? MemoryPressureLevel.Unknown;
+        processorUsage.Text = snapshot?.ProcessorLoad is { } processorLoad
+            ? $"מעבד · \u200E{processorLoad:P0}\u200E"
+            : "מעבד · לא זמין";
         var items = new List<(string Text, string Icon, Color Color)>(4);
 
         if (snapshot?.ThermalChange > 0)
@@ -371,8 +383,8 @@ internal sealed class DashboardForm : Form
         }
 
         if (items.Count == 0)
-            items.Add(actual == ThermalLevel.Unknown || pressure == MemoryPressureLevel.Unknown
-                ? ("נתוני העומס זמינים חלקית", "ⓘ", palette.Muted)
+            items.Add(pressure == MemoryPressureLevel.Unknown
+                ? ("לחץ הזיכרון לא זמין", "ⓘ", palette.Muted)
                 : ("לחץ הזיכרון תקין כרגע", "✓", palette.Thermal(ThermalLevel.Nominal)));
 
         for (int index = 0; index < activityText.Length; index++)

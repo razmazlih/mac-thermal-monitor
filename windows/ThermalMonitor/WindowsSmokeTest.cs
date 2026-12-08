@@ -151,7 +151,7 @@ internal static class WindowsSmokeTest
 
         using var measure = form.CreateGraphics();
         foreach (string name in new[] { "dashboardHeading", "heatHeading", "cpuTemperature", "thermalState",
-            "temperatureColorDistance", "temperatureBandHeading", "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "liveActivity" })
+            "temperatureColorDistance", "temperatureBandHeading", "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "processorUsage", "liveActivity" })
         {
             var label = Find<Label>(form, name);
             var measured = measure.MeasureString(label.Text, label.Font, new SizeF(label.Width, 1000),
@@ -161,9 +161,29 @@ internal static class WindowsSmokeTest
                 $"Dashboard text '{name}' needs {measured.Height:0.0}px in {label.Height}px at {label.Width}px width.");
         }
 
-        form.UpdateReading(example with { CpuCelsius = null, MedianCpuCelsius = null });
+        form.UpdateReading(example with
+        {
+            CpuCelsius = null, MedianCpuCelsius = null, TemperatureSource = null,
+            ThermalLevel = ThermalLevel.Unknown, ProcessorLoad = 0.21, HighProcessorLoad = null,
+        });
+        Require(Find<Label>(form, "processorUsage").Text.Contains("21"),
+            "Live CPU load must stay visible without a thermal sensor.");
+        Require(Find<Label>(form, "liveActivity").Text == "לחץ הזיכרון תקין כרגע",
+            "Missing temperature must not make available memory pressure appear incomplete.");
+        Require(Find<Label>(form, "cpuTemperature").Text == "—",
+            "Missing temperature must not show a numeric measurement.");
         Require(Find<Label>(form, "temperatureBand.Serious").AccessibleDescription is null,
             "Unreported temperature must leave every band unselected.");
+
+        form.UpdateReading(example with
+        {
+            ThermalLevel = ThermalLevel.Unknown,
+            TemperatureSource = TemperatureReading.FirmwareSource,
+        });
+        Require(Find<Label>(form, "cpuTemperature").Text == "82.4" &&
+            Find<Label>(form, "heatHeading").Text.Contains(TemperatureReading.FirmwareSource) &&
+            Find<Label>(form, "temperatureBand.Serious").AccessibleDescription is null,
+            "Firmware temperature must be visible without selecting a CPU heat band.");
     }
 
     private static void Capture(Form form, string path)

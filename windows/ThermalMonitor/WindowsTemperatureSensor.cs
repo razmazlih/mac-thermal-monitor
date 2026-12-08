@@ -9,15 +9,17 @@ namespace ThermalMonitor;
 internal readonly record struct TemperatureReading(
     double? ProcessorCelsius, double? FirmwareCelsius = null, bool ThrottlingForHeat = false)
 {
+    internal const string FirmwareSource = "אזור תרמי · Windows";
+
     public double? Celsius => ProcessorCelsius ?? FirmwareCelsius;
     public string? Source => ProcessorCelsius.HasValue ? "חיישן מעבד" :
-        FirmwareCelsius.HasValue ? "אזור תרמי · Windows" : null;
+        FirmwareCelsius.HasValue ? FirmwareSource : null;
 }
 
 internal sealed class WindowsTemperatureSensor : IDisposable
 {
     private Computer? _computer;
-    private bool _processorInitialized;
+    private TimeSpan _retryProcessorAt;
     private TimeSpan _retryFirmwareAt;
 
     internal TemperatureReading Sample()
@@ -32,20 +34,30 @@ internal sealed class WindowsTemperatureSensor : IDisposable
     {
         try
         {
-            if (!_processorInitialized)
+            if (_computer is null)
             {
-                _processorInitialized = true;
-                // The library's CPU path depends on x86 CPUID and an independently installed
-                // PawnIO driver. Do not start it on ARM, or install or elevate anything here.
-                if (RuntimeInformation.OSArchitecture is Architecture.X64 or Architecture.X86 &&
-                    PawnIoDriver.Version >= new Version(2, 0))
+                var now = Stopwatch.GetElapsedTime(0);
+                if (RuntimeInformation.OSArchitecture is not (Architecture.X64 or Architecture.X86) ||
+                    now < _retryProcessorAt)
+                    return null;
+
+                _retryProcessorAt = now + TimeSpan.FromSeconds(30);
+                // Direct CPU access requires a separately installed PawnIO driver.
+                if (PawnIoDriver.Version is not { } version || version < new Version(2, 0))
+                    return null;
+
+                var computer = new Computer { IsCpuEnabled = true };
+                try
                 {
-                    _computer = new Computer { IsCpuEnabled = true };
-                    _computer.Open();
+                    computer.Open();
+                    _computer = computer;
+                }
+                finally
+                {
+                    if (_computer is null)
+                        computer.Close();
                 }
             }
-            if (_computer is null)
-                return null;
 
             double? hottest = null;
             foreach (var cpu in _computer.Hardware.Where(hardware => hardware.HardwareType == HardwareType.Cpu))
@@ -77,11 +89,24 @@ internal sealed class WindowsTemperatureSensor : IDisposable
         if (now < _retryFirmwareAt)
             return default;
 
+        var counters = ReadThermalZones(@"root\CIMV2",
+            "SELECT * FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation", acpi: false);
+        if (counters.FirmwareCelsius.HasValue)
+            return counters;
+
+        var acpi = ReadThermalZones(@"root\WMI",
+            "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature WHERE Active = TRUE", acpi: true);
+        if (!acpi.FirmwareCelsius.HasValue && !counters.ThrottlingForHeat)
+            _retryFirmwareAt = Stopwatch.GetElapsedTime(0) + TimeSpan.FromSeconds(30);
+        return acpi with { ThrottlingForHeat = counters.ThrottlingForHeat };
+    }
+
+    private static TemperatureReading ReadThermalZones(string scope, string query, bool acpi)
+    {
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                new ManagementScope(@"root\CIMV2"),
-                new ObjectQuery("SELECT * FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation"),
+                new ManagementScope(scope), new ObjectQuery(query),
                 new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(1), Rewindable = false });
             using var zones = searcher.Get();
             double? hottest = null;
@@ -90,29 +115,26 @@ internal sealed class WindowsTemperatureSensor : IDisposable
             {
                 using (zone)
                 {
-                    var kelvin = ReadNumber(zone, "HighPrecisionTemperature") / 10;
-                    var celsius = FirmwareCelsius(kelvin) ?? FirmwareCelsius(ReadNumber(zone, "Temperature"));
+                    var celsius = acpi
+                        ? FirmwareCelsius(ReadNumber(zone, "CurrentTemperature") / 10)
+                        : FirmwareCelsius(ReadNumber(zone, "HighPrecisionTemperature") / 10)
+                            ?? FirmwareCelsius(ReadNumber(zone, "Temperature"));
                     if (celsius is { } value)
                         hottest = hottest is { } previous ? Math.Max(previous, value) : value;
 
                     // Bit 0 distinguishes a thermal limit from an electrical-current limit (bit 1).
-                    throttlingForHeat |= ReadNumber(zone, "ThrottleReasons") is { } reasons &&
+                    throttlingForHeat |= !acpi && ReadNumber(zone, "ThrottleReasons") is { } reasons &&
                         ((uint)reasons & 1) != 0;
                 }
             }
-            if (hottest.HasValue || throttlingForHeat)
-                return new TemperatureReading(null, hottest, throttlingForHeat);
+            return new TemperatureReading(null, hottest, throttlingForHeat);
         }
         catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException or
             InvalidOperationException or NotSupportedException or System.Security.SecurityException)
         {
-            Trace.TraceWarning("Windows thermal zone provider: {0}", ex.GetType().Name);
+            Trace.TraceWarning("Windows thermal zone provider ({0}): {1}", scope, ex.GetType().Name);
+            return default;
         }
-
-        // Some machines have no thermal zone counter or deny access. Avoid polling a failing WMI
-        // provider every two seconds, while allowing it to recover without restarting the app.
-        _retryFirmwareAt = now + TimeSpan.FromSeconds(30);
-        return default;
     }
 
     internal static double? FirmwareCelsius(double? kelvin)
