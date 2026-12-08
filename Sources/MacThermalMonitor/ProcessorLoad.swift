@@ -1,0 +1,48 @@
+import Darwin
+
+struct ProcessorLoad {
+    private var previousCPUTicks: host_cpu_load_info?
+    private var consecutiveHighSamples = 0
+
+    mutating func sampleSustainedLoad() -> Double? {
+        guard let usage = sampleCPUUsage(), usage >= 0.8 else {
+            consecutiveHighSamples = 0
+            return nil
+        }
+        consecutiveHighSamples = min(2, consecutiveHighSamples + 1)
+        return consecutiveHighSamples == 2 ? usage : nil
+    }
+
+    private mutating func sampleCPUUsage() -> Double? {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+
+        var info = host_cpu_load_info()
+        let expectedCount = MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(expectedCount)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: expectedCount) { output in
+                host_statistics(host, HOST_CPU_LOAD_INFO, output, &count)
+            }
+        }
+        guard result == KERN_SUCCESS, count == expectedCount else {
+            previousCPUTicks = nil
+            return nil
+        }
+
+        let previous = previousCPUTicks
+        previousCPUTicks = info
+        guard let previous else { return nil }
+
+        // Mach increments 32-bit counters. Wrapping subtraction handles rollover between samples.
+        // The tuple follows CPU_STATE_USER, CPU_STATE_SYSTEM, CPU_STATE_IDLE, CPU_STATE_NICE.
+        let user = UInt64(info.cpu_ticks.0 &- previous.cpu_ticks.0)
+        let system = UInt64(info.cpu_ticks.1 &- previous.cpu_ticks.1)
+        let idle = UInt64(info.cpu_ticks.2 &- previous.cpu_ticks.2)
+        let nice = UInt64(info.cpu_ticks.3 &- previous.cpu_ticks.3)
+        let busy = user + system + nice
+        let total = busy + idle
+        return total > 0 ? Double(busy) / Double(total) : nil
+    }
+
+}

@@ -50,6 +50,16 @@ enum ThermalLevel: String, Equatable {
         }
     }
 
+    var severity: Int? {
+        switch self {
+        case .nominal: 0
+        case .fair: 1
+        case .serious: 2
+        case .critical: 3
+        case .unknown: nil
+        }
+    }
+
     var isHot: Bool { self == .serious || self == .critical }
 
     var checkInterval: TimeInterval { self == .nominal ? 300 : 60 }
@@ -103,9 +113,10 @@ struct ThermalAlertPolicy {
 final class ThermalMonitor: ObservableObject {
     static let durationChoices = [1, 3, 5, 10, 15, 30]
 
+    enum ChangeDirection { case up, down }
+
     @Published private(set) var level: ThermalLevel
-    @Published private(set) var updatedAt = Date()
-    private var levelSince = ProcessInfo.processInfo.systemUptime
+    private var lastChange: (direction: ChangeDirection, uptime: TimeInterval)?
     @Published private(set) var loginEnabled = false
     @Published private(set) var loginError: String?
     @Published private(set) var notificationError: String?
@@ -138,7 +149,7 @@ final class ThermalMonitor: ObservableObject {
     private let notificationCenter: UNUserNotificationCenter?
     private var observer: (any NSObjectProtocol)?
     private var alertPolicy = ThermalAlertPolicy()
-    @Published private(set) var notificationAuthorized = false
+    private var notificationAuthorized = false
     private var authorizationTask: Task<Void, Never>?
     private var alertTimer: Task<Void, Never>?
     private var thermalCheck: Task<Void, Never>?
@@ -210,8 +221,9 @@ final class ThermalMonitor: ObservableObject {
         }
     }
 
-    var elapsedInLevel: TimeInterval {
-        max(0, processInfo.systemUptime - levelSince)
+    var recentChange: ChangeDirection? {
+        guard let lastChange, processInfo.systemUptime - lastChange.uptime <= 60 else { return nil }
+        return lastChange.direction
     }
 
     var currentLevel: ThermalLevel {
@@ -221,11 +233,14 @@ final class ThermalMonitor: ObservableObject {
     func refreshThermalLevel() {
         let current = currentLevel
         if level != current {
-            levelSince = processInfo.systemUptime
+            if let previous = level.severity, let next = current.severity {
+                lastChange = (next > previous ? .up : .down, processInfo.systemUptime)
+            } else {
+                lastChange = nil
+            }
             level = current
             evaluateAlert()
         }
-        updatedAt = Date()
 
         thermalCheck?.cancel()
         let interval = current.checkInterval

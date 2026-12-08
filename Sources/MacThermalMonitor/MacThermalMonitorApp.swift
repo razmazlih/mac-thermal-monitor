@@ -37,7 +37,8 @@ struct MonitorDashboard: View {
     let openSettings: () -> Void
 
     var body: some View {
-        DashboardView(model: model, thermal: model.thermal, cooling: model.cooling, openSettings: openSettings)
+        DashboardView(model: model, thermal: model.thermal,
+                      memoryPressure: model.memoryPressure, openSettings: openSettings)
             .environment(\.layoutDirection, .rightToLeft)
             .environment(\.locale, Locale(identifier: "he_IL"))
     }

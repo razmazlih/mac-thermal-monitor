@@ -4,281 +4,142 @@ import SwiftUI
 struct DashboardView: View {
     @ObservedObject var model: DashboardModel
     @ObservedObject var thermal: ThermalMonitor
-    @ObservedObject var cooling: CoolingMonitor
+    @ObservedObject var memoryPressure: MemoryPressureMonitor
     let openSettings: () -> Void
 
-    private static let scale: [ThermalLevel] = [.nominal, .fair, .serious, .critical]
-    private static let elapsedFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = Locale(identifier: "he_IL")
-        formatter.calendar = calendar
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.unitsStyle = .abbreviated
-        formatter.maximumUnitCount = 2
-        formatter.zeroFormattingBehavior = .dropAll
-        return formatter
-    }()
+    private let ink = Color(red: 0.94, green: 0.97, blue: 1)
+    private let muted = Color(red: 0.62, green: 0.71, blue: 0.81)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
             header
-            thermalCard
-            coolingControls
-            resources
-            processes
-            footer
+            card {
+                metricTitle("חום המחשב", icon: "thermometer.medium")
+                ThermalGauge(level: thermal.level)
+            }
+            card {
+                metricTitle("שימוש בזיכרון", icon: "memorychip")
+                MemoryGauge(memory: model.memory)
+            }
+            card {
+                LiveActivityView(thermal: thermal.level, recentThermalChange: thermal.recentChange,
+                                 pressure: memoryPressure.level, memoryChange: model.memoryChange,
+                                 highProcessorLoad: model.highProcessorLoad)
+            }
+            HStack {
+                Spacer()
+                Button("יציאה") { NSApp.terminate(nil) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(muted)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .accessibilityIdentifier("quitMonitor")
+            }
         }
-        .padding(14)
-        .frame(width: 388)
+        .padding(16)
+        .frame(width: 386)
         .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(ink)
+        .background {
+            LinearGradient(
+                colors: [Color(red: 0.075, green: 0.105, blue: 0.16), Color(red: 0.037, green: 0.05, blue: 0.083)],
+                startPoint: .topTrailing, endPoint: .bottomLeading
+            )
+        }
+        .environment(\.colorScheme, .dark)
         .background(MenuVisibility(onChange: model.setMenuOpen))
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack {
             Text("מצב המק")
-                .font(.headline)
+                .font(.system(size: 23, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button(action: openSettings) {
-                Label("הגדרות", systemImage: "gearshape")
+                Image(systemName: "gearshape")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 34)
+                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.1)))
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .keyboardShortcut(",", modifiers: .command)
+            .help("הגדרות")
+            .accessibilityLabel("הגדרות")
             .accessibilityIdentifier("openSettings")
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, 3)
+        .padding(.bottom, 2)
     }
 
-    private var thermalCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 9) {
-                Image(systemName: thermal.level.symbolName)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(thermal.level.color)
-                    .frame(width: 38, height: 38)
-                    .background(thermal.level.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
+    private func metricTitle(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(muted)
+            .accessibilityAddTraits(.isHeader)
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("מצב חום לפי macOS").font(.caption).foregroundStyle(.secondary)
-                    Text(thermal.level.title).font(.title2.weight(.semibold))
-                        .accessibilityIdentifier("thermalState")
-                }
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8, content: content)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white.opacity(0.053), in: RoundedRectangle(cornerRadius: 17))
+            .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.white.opacity(0.10)).allowsHitTesting(false))
+    }
+}
 
-                Spacer()
+private struct MemoryGauge: View {
+    let memory: SystemMemoryUsage?
 
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("זמן במצב הזה").font(.caption).foregroundStyle(.secondary)
-                    if model.isMenuOpen {
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in timeInState }
+    private let cyan = Color(red: 0.36, green: 0.89, blue: 1)
+    private let muted = Color(red: 0.62, green: 0.71, blue: 0.81)
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Group {
+                    if let memory {
+                        Text(memory.fraction.formatted(.percent.precision(.fractionLength(0))))
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
                     } else {
-                        timeInState
+                        Text("לא זמין").font(.system(size: 23, weight: .semibold))
                     }
                 }
-            }
+                .monospacedDigit()
+                .environment(\.layoutDirection, .leftToRight)
+                .foregroundStyle(cyan)
+                .accessibilityIdentifier("memoryUsedPercent")
 
-            HStack(spacing: 4) {
-                ForEach(Self.scale, id: \.self) { level in
-                    let isCurrent = level == thermal.level
-                    HStack(spacing: 4) {
-                        Image(systemName: level.symbolName)
-                            .foregroundStyle(level.color)
-                        Text(level.title).lineLimit(1)
-                    }
-                    .font(.caption.weight(isCurrent ? .semibold : .regular))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(level.color.opacity(isCurrent ? 0.2 : 0.07),
-                                in: RoundedRectangle(cornerRadius: 6))
-                    .overlay {
-                        if isCurrent {
-                            RoundedRectangle(cornerRadius: 6).strokeBorder(level.color.opacity(0.8))
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(isCurrent ? "\(level.title), המצב הנוכחי" : level.title)
-                }
-            }
-
-            thermalAdviceText
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .padding(11)
-        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private var timeInState: some View {
-        Text(elapsedInLevelText)
-            .font(.callout.weight(.semibold))
-            .monospacedDigit()
-            .accessibilityIdentifier("thermalDuration")
-    }
-
-    private var elapsedInLevelText: String {
-        let elapsed = thermal.elapsedInLevel
-        if #available(macOS 13, *) {
-            return Duration.seconds(elapsed).formatted(.units(
-                allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2
-            ).locale(Locale(identifier: "he_IL")))
-        }
-        let resolution: TimeInterval = elapsed < 3_600 ? 1 : 60
-        return Self.elapsedFormatter.string(from: floor(elapsed / resolution) * resolution) ?? "0 שנ׳"
-    }
-
-    @ViewBuilder
-    private var thermalAdviceText: some View {
-        let advice = Text(thermalAdvice).font(.callout)
-        if #available(macOS 13, *) {
-            advice.lineLimit(2, reservesSpace: true)
-        } else {
-            advice.lineLimit(2)
-        }
-    }
-
-    private var thermalAdvice: String {
-        switch thermal.level {
-        case .nominal, .fair: "סף הפחתת העומס מתחיל במצב ״גבוה״."
-        case .serious: "הגעת לסף הפחתת עומס. כדאי לדחות פעולות כבדות."
-        case .critical: "צמצמו עומס עכשיו כדי לאפשר ל־Mac להתקרר."
-        case .unknown: "מצב החום אינו זמין כרגע."
-        }
-    }
-
-    private var coolingControls: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Picker("מצב קירור", selection: Binding(get: { cooling.mode }, set: cooling.select)) {
-                ForEach(CoolingMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityIdentifier("coolingMode")
-
-            if cooling.mode == .cold {
-                Text("מצב קר מציג המלצות. כדאי להשהות או לסגור עבודה כבדה.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if !cooling.workloads.isEmpty {
-                    Text("עומס מעבד מתמשך: \(cooling.workloads.joined(separator: " · "))")
-                        .font(.caption.weight(.medium))
-                        .lineLimit(2)
-                        .accessibilityIdentifier("coolingWorkloads")
-                }
-            }
-        }
-        .padding(.horizontal, 2)
-    }
-
-    private var resources: some View {
-        HStack(spacing: 6) {
-            resource("עומס מעבד", symbol: "cpu", value: model.metrics.cpuUsage.map {
-                $0.formatted(.percent.precision(.fractionLength(0)))
-            } ?? "ממתין לדגימה")
-            resource("לחץ זיכרון", symbol: "memorychip", value: memoryPressure)
-            resource("מקור חשמל", symbol: "powerplug", value: powerSource)
-        }
-    }
-
-    private var processes: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("תהליכים מובילים במעבד")
-                    .font(.callout.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("100% = ליבה אחת")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("מאה אחוז שווים לליבה אחת")
+                if let memory {
+                    Text("\(gigabytes(memory.usedBytes, precise: true)) מתוך \(gigabytes(memory.totalBytes, precise: false)) GB")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(muted)
+                        .monospacedDigit()
+                        .accessibilityIdentifier("memoryUsedCapacity")
+                }
             }
 
-            Group {
-                if let usage = model.processUsage, !usage.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(usage) { process in
-                            HStack(spacing: 8) {
-                                Text(verbatim: process.displayName).lineLimit(1)
-                                Spacer()
-                                Text(process.cpuUsage.formatted(.percent.precision(.fractionLength(1))))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(height: 19)
-                            .accessibilityElement(children: .combine)
+            GeometryReader { proxy in
+                Capsule().fill(.white.opacity(0.10))
+                    .overlay(alignment: .leading) {
+                        if let memory, memory.fraction > 0 {
+                            Capsule()
+                                .fill(LinearGradient(colors: [cyan, Color(red: 0.34, green: 0.57, blue: 1)],
+                                                     startPoint: .leading, endPoint: .trailing))
+                                .frame(width: proxy.size.width * memory.fraction)
                         }
                     }
-                    .frame(maxWidth: .infinity)
-                } else {
-                    Text(model.processUsage == nil ? "ממתין למדידת תהליכים…" : "לא נמדדה פעילות בתהליכים זמינים.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                }
             }
-            .font(.callout)
-            .frame(height: 95, alignment: model.processUsage?.isEmpty == false ? .top : .center)
-        }
-        .padding(.horizontal, 2)
-    }
-
-    private var footer: some View {
-        VStack(spacing: 7) {
-            Divider()
-            HStack(spacing: 8) {
-                if !thermal.notificationsEnabled && !thermal.isSimulating {
-                    Button { thermal.notificationsEnabled = true } label: {
-                        Label("הפעלת התראות", systemImage: "bell")
-                    }
-                    .buttonStyle(.borderless)
-                } else {
-                    Label(thermal.notificationAuthorized ? "התראות פעילות" :
-                            thermal.notificationError == nil ? "התראות חום" : "יש לבדוק הרשאת התראות",
-                          systemImage: thermal.notificationAuthorized ? "bell.badge" : "bell")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Text("בדיקת חום \(thermal.updatedAt.formatted(.dateTime.hour().minute().second()))")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .accessibilityIdentifier("thermalLastChecked")
-                Button("יציאה") { NSApp.terminate(nil) }
-                    .buttonStyle(.borderless)
-            }
-            .font(.caption)
-            .frame(height: 18)
+            .frame(height: 7)
+            .accessibilityHidden(true)
         }
     }
 
-    private func resource(_ title: String, symbol: String, value: String) -> some View {
-        VStack(spacing: 4) {
-            Label(title, systemImage: symbol)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(value).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var memoryPressure: String {
-        switch model.metrics.memoryPressure {
-        case .normal: "תקין"
-        case .warning: "מוגבר"
-        case .critical: "קריטי"
-        case .unknown: "לא זמין"
-        }
-    }
-
-    private var powerSource: String {
-        switch model.metrics.powerSource {
-        case .ac: "מחובר לחשמל"
-        case .battery: "סוללה"
-        case .ups: "אל־פסק"
-        case .unknown: "לא זמין"
-        }
+    private func gigabytes(_ bytes: UInt64, precise: Bool) -> String {
+        (Double(bytes) / 1_073_741_824)
+            .formatted(.number.precision(.fractionLength(precise ? 1...1 : 0...1)))
     }
 }
