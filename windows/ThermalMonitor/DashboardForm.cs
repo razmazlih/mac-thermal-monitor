@@ -425,8 +425,8 @@ internal sealed class DashboardForm : Form
             (screen.WorkingArea.Height - 8f) / DashboardHeight));
         scale = Math.Max(0.25f, scale);
         SuspendLayout();
-        var oldFonts = fonts.ToArray();
-        fonts.Clear();
+        // WinForms can keep the previous Font instance when a replacement compares equal.
+        // Cache each DPI/font combination until the children have been disposed.
         ClientSize = new Size(Px(DashboardWidth), Px(DashboardHeight));
         foreach (var (control, bounds, size, weight) in elements)
         {
@@ -434,7 +434,6 @@ internal sealed class DashboardForm : Form
             control.Font = FontFor(size, weight);
         }
         if (medianTemperature is not null) RefreshReadingLabels();
-        foreach (var font in oldFonts) font.Dispose();
 
         using var regionPath = Rounded(new RectangleF(0, 0, Width, Height), Px(17));
         Region = new Region(regionPath);

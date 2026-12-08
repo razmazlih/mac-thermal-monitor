@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace ThermalMonitor;
@@ -140,15 +139,10 @@ internal static class WindowsSmokeTest
         Require(Find<Label>(form, "cpuTemperature").Text != Find<Label>(form, "currentCPUTemperature").Text,
             "The median and live temperature must have separate readouts.");
         form.Refresh();
-        _ = DwmFlush();
-        using var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
-        using var graphics = Graphics.FromImage(bitmap);
-        graphics.CopyFromScreen(form.PointToScreen(Point.Empty), Point.Empty, bitmap.Size);
+        using var bitmap = new Bitmap(form.Width, form.Height);
+        form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
         bitmap.Save(Path.Combine(directory, dark ? "dashboard-dark.png" : "dashboard-light.png"), ImageFormat.Png);
     }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmFlush();
 
     private static T Find<T>(Control root, string name) where T : Control
         => root.Controls.Find(name, searchAllChildren: true).OfType<T>().Single();
