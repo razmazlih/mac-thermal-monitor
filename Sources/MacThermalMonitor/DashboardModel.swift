@@ -4,16 +4,21 @@ import SwiftUI
 final class DashboardModel: ObservableObject {
     let thermal = ThermalMonitor()
     let memoryPressure = MemoryPressureMonitor()
+    @Published private(set) var isOpen = false
+    @Published private(set) var cpuCelsius: Double?
     @Published private(set) var memory: SystemMemoryUsage?
     @Published private(set) var memoryChange: Double?
     @Published private(set) var highProcessorLoad: Double?
 
+    private let temperatureSensor = CPUTemperatureSensor()
     private var trend = MemoryTrend()
     private var processor = ProcessorLoad()
 
     private var samplingTask: Task<Void, Never>?
 
     func setMenuOpen(_ isOpen: Bool) {
+        guard self.isOpen != isOpen else { return }
+        self.isOpen = isOpen
         guard isOpen else {
             samplingTask?.cancel()
             samplingTask = nil
@@ -21,7 +26,6 @@ final class DashboardModel: ObservableObject {
             highProcessorLoad = nil
             return
         }
-        guard samplingTask == nil else { return }
 
         thermal.refreshThermalLevel()
         memoryPressure.refresh()
@@ -38,7 +42,9 @@ final class DashboardModel: ObservableObject {
             }
         }
     }
+
     private func sampleUsage() {
+        cpuCelsius = temperatureSensor.sampleCelsius()
         let sample = SystemMemoryUsage.current()
         memory = sample
         memoryChange = trend.record(sample, at: ProcessInfo.processInfo.systemUptime)

@@ -48,21 +48,16 @@ struct LiveActivityView: View {
         if thermal == .unknown || pressure == .unknown {
             return [Event(title: "נתוני העומס זמינים חלקית", icon: "info.circle", color: slate)]
         }
-        return [Event(title: "החום ולחץ הזיכרון תקינים כרגע", icon: "checkmark.circle", color: green)]
+        return [Event(title: "לחץ הזיכרון תקין כרגע", icon: "checkmark.circle", color: green)]
     }
 
     private var thermalEvent: Event? {
-        switch thermal {
-        case .critical:
-            Event(title: "חום קריטי · כדאי לצמצם עומס מיד", icon: "thermometer.high", color: .pink)
-        case .serious:
-            Event(title: "חום גבוה · כדאי לדחות משימות כבדות", icon: "thermometer.high", color: yellow)
-        case .fair where recentThermalChange != .down:
-            Event(title: recentThermalChange == .up ? "העומס התרמי עלה לדרגה מעט מוגברת" : "העומס התרמי מעט מוגבר",
-                  icon: "arrow.up.right", color: yellow)
-        case .fair where recentThermalChange == .down, .nominal where recentThermalChange == .down:
-            Event(title: "העומס התרמי ירד לאחרונה", icon: "arrow.down.right", color: green)
-        case .fair, .nominal, .unknown:
+        switch recentThermalChange {
+        case .up:
+            Event(title: "העומס התרמי עלה לדרגה ״\(thermal.title)״", icon: "arrow.up.right", color: yellow)
+        case .down:
+            Event(title: "העומס התרמי ירד לדרגה ״\(thermal.title)״", icon: "arrow.down.right", color: green)
+        case nil:
             nil
         }
     }

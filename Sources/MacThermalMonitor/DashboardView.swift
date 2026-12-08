@@ -7,6 +7,8 @@ struct DashboardView: View {
     @ObservedObject var memoryPressure: MemoryPressureMonitor
     let openSettings: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private let ink = Color(red: 0.94, green: 0.97, blue: 1)
     private let muted = Color(red: 0.62, green: 0.71, blue: 0.81)
 
@@ -15,17 +17,20 @@ struct DashboardView: View {
             header
             card {
                 metricTitle("חום המחשב", icon: "thermometer.medium")
-                ThermalGauge(level: thermal.level)
+                ThermalGauge(level: thermal.level, celsius: model.cpuCelsius, isOpen: model.isOpen)
             }
+            .panelEntrance(open: model.isOpen, reduceMotion: reduceMotion, delay: 0)
             card {
                 metricTitle("שימוש בזיכרון", icon: "memorychip")
                 MemoryGauge(memory: model.memory)
             }
+            .panelEntrance(open: model.isOpen, reduceMotion: reduceMotion, delay: 0.035)
             card {
                 LiveActivityView(thermal: thermal.level, recentThermalChange: thermal.recentChange,
                                  pressure: memoryPressure.level, memoryChange: model.memoryChange,
                                  highProcessorLoad: model.highProcessorLoad)
             }
+            .panelEntrance(open: model.isOpen, reduceMotion: reduceMotion, delay: 0.07)
             HStack {
                 Spacer()
                 Button("יציאה") { NSApp.terminate(nil) }
@@ -90,8 +95,17 @@ struct DashboardView: View {
     }
 }
 
+private extension View {
+    func panelEntrance(open: Bool, reduceMotion: Bool, delay: Double) -> some View {
+        opacity(open || reduceMotion ? 1 : 0.88)
+            .offset(y: open || reduceMotion ? 0 : 4)
+            .animation(open && !reduceMotion ? .easeOut(duration: 0.25).delay(delay) : nil, value: open)
+    }
+}
+
 private struct MemoryGauge: View {
     let memory: SystemMemoryUsage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let cyan = Color(red: 0.36, green: 0.89, blue: 1)
     private let muted = Color(red: 0.62, green: 0.71, blue: 0.81)
@@ -134,6 +148,7 @@ private struct MemoryGauge: View {
                     }
             }
             .frame(height: 7)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: memory?.fraction)
             .accessibilityHidden(true)
         }
     }
