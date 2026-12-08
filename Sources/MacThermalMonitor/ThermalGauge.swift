@@ -2,7 +2,8 @@ import SwiftUI
 
 struct ThermalGauge: View {
     let level: ThermalLevel
-    let celsius: Double?
+    let medianCelsius: Double?
+    let currentCelsius: Double?
     let isOpen: Bool
     let palette: DashboardPalette
 
@@ -20,7 +21,7 @@ struct ThermalGauge: View {
                     .help("הצבעים מלווים את סולם המעלות. macOS קובעת את דרגת העומס התרמי בנפרד.")
                     .accessibilityHidden(true)
                 readout
-                    .padding(.top, 54)
+                    .padding(.top, 60)
             }
             .frame(maxWidth: .infinity)
 
@@ -39,7 +40,7 @@ struct ThermalGauge: View {
     }
 
     private var dial: some View {
-        let angle = celsius.flatMap { TemperatureScale.fraction(for: $0) }.map(ThermalDial.angle(at:))
+        let angle = medianCelsius.flatMap { TemperatureScale.fraction(for: $0) }.map(ThermalDial.angle(at:))
 
         return ZStack {
             ThermalSweep(angle: ThermalDial.end)
@@ -97,37 +98,33 @@ struct ThermalGauge: View {
 
     private var readout: some View {
         VStack(spacing: 3) {
-            Group {
-                if let celsius {
-                    let rounded = TemperatureScale.displayedCelsius(celsius)
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        if #available(macOS 14, *), !reduceMotion {
-                            digits(rounded)
-                                .contentTransition(.numericText(value: rounded))
-                                .animation(.easeOut(duration: 0.28), value: rounded)
-                        } else {
-                            digits(rounded)
-                        }
-                        Text("°C")
-                            .font(.system(size: 19, weight: .semibold, design: .rounded))
-                            .foregroundStyle(palette.muted)
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("טמפרטורת המעבד, \(rounded.formatted(.number.precision(.fractionLength(0...1)))) מעלות צלזיוס")
-                } else {
-                    Text("—")
-                        .font(.system(size: 39, weight: .semibold, design: .rounded))
-                        .foregroundStyle(palette.muted)
-                        .accessibilityLabel("טמפרטורת המעבד אינה זמינה")
+            HStack(spacing: 8) {
+                VStack(spacing: 0) {
+                    medianReadout
+                    readingLabel("חציון")
                 }
-            }
-            .frame(height: 45)
-            .accessibilityIdentifier("cpuTemperature")
+                .frame(width: 84)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("חציון טמפרטורת המעבד")
+                .accessibilityValue(accessibleValue(medianCelsius))
+                .accessibilityIdentifier("cpuTemperature")
 
-            Text(celsius == nil ? "חיישני מעבד לא זמינים" : "טמפרטורת המעבד")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(palette.muted)
+                VStack(spacing: 2) {
+                    Text(currentCelsius.map { "\(formattedCelsius($0))°C" } ?? "—")
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.68)
+                        .environment(\.layoutDirection, .leftToRight)
+                    readingLabel("עכשיו")
+                }
+                .frame(width: 50)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("טמפרטורת המעבד עכשיו")
+                .accessibilityValue(accessibleValue(currentCelsius))
+                .accessibilityIdentifier("currentCPUTemperature")
+            }
+            .frame(height: 52)
 
             Text(level.title)
                 .font(.system(size: 11, weight: .bold))
@@ -143,9 +140,51 @@ struct ThermalGauge: View {
         }
     }
 
+    private func readingLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(palette.muted)
+    }
+
+    @ViewBuilder
+    private var medianReadout: some View {
+        if let medianCelsius {
+            let rounded = TemperatureScale.displayedCelsius(medianCelsius)
+            let unit = Text("°C")
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundColor(palette.muted)
+            let value = Text("\(digits(rounded))\u{2009}\(unit)")
+            Group {
+                if #available(macOS 14, *), !reduceMotion {
+                    value
+                        .contentTransition(.numericText(value: rounded))
+                        .animation(.easeOut(duration: 0.28), value: rounded)
+                } else {
+                    value
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .environment(\.layoutDirection, .leftToRight)
+        } else {
+            Text("—")
+                .font(.system(size: 36, weight: .semibold, design: .rounded))
+                .foregroundStyle(palette.muted)
+        }
+    }
+
+    private func accessibleValue(_ celsius: Double?) -> String {
+        guard let celsius else { return "לא זמינה" }
+        return "\(formattedCelsius(celsius)) מעלות צלזיוס"
+    }
+
+    private func formattedCelsius(_ celsius: Double) -> String {
+        TemperatureScale.displayedCelsius(celsius).formatted(.number.precision(.fractionLength(0...1)))
+    }
+
     @ViewBuilder
     private var colorDistance: some View {
-        if let celsius, let next = TemperatureScale.nextBand(after: celsius) {
+        if let celsius = medianCelsius, let next = TemperatureScale.nextBand(after: celsius) {
             let remaining = next.lowerBound - TemperatureScale.displayedCelsius(celsius)
             let degrees = remaining.formatted(.number.precision(.fractionLength(0...1)))
             HStack(spacing: 4) {
@@ -158,7 +197,7 @@ struct ThermalGauge: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("עוד \(degrees) מעלות לצבע \(next.title) בסולם")
             .accessibilityIdentifier("temperatureColorDistance")
-        } else if celsius != nil {
+        } else if medianCelsius != nil {
             Text("אזור אדום בסולם")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(palette.muted)
@@ -168,7 +207,7 @@ struct ThermalGauge: View {
 
     private func digits(_ value: Double) -> Text {
         Text(value.formatted(.number.precision(.fractionLength(0...1))))
-            .font(.system(size: 45, weight: .semibold, design: .rounded))
+            .font(.system(size: 36, weight: .semibold, design: .rounded))
             .monospacedDigit()
     }
 

@@ -7,7 +7,8 @@ final class DashboardModel: ObservableObject {
     @Published private(set) var isOpen = false
     @Published private var reading: DashboardReading?
 
-    var cpuCelsius: Double? { reading?.cpuCelsius }
+    var cpuCelsius: Double? { reading?.session == session ? reading?.cpuCelsius : nil }
+    var medianCPUCelsius: Double? { reading?.session == session ? reading?.medianCPUCelsius : nil }
     var memory: SystemMemoryUsage? { reading?.memory }
     var memoryChange: Double? { reading?.memoryChange }
     var highProcessorLoad: Double? {
@@ -65,6 +66,7 @@ final class DashboardModel: ObservableObject {
 private struct DashboardReading: Sendable {
     let session: UInt64
     let cpuCelsius: Double?
+    let medianCPUCelsius: Double?
     let memory: SystemMemoryUsage?
     let memoryChange: Double?
     let highProcessorLoad: Double?
@@ -72,6 +74,7 @@ private struct DashboardReading: Sendable {
 
 private actor DashboardSampler {
     private lazy var temperatureSensor = CPUTemperatureSensor()
+    private var temperatureTrend = TemperatureTrend()
     private var trend = MemoryTrend()
     private var processor = ProcessorLoad()
     private var session: UInt64?
@@ -80,6 +83,7 @@ private actor DashboardSampler {
         guard !Task.isCancelled else { return nil }
         if self.session != session {
             processor = ProcessorLoad()
+            temperatureTrend = TemperatureTrend()
             self.session = session
         }
 
@@ -88,7 +92,8 @@ private actor DashboardSampler {
         let highProcessorLoad = processor.sampleSustainedLoad()
         guard !Task.isCancelled else { return nil }
         return DashboardReading(
-            session: session, cpuCelsius: cpuCelsius, memory: memory,
+            session: session, cpuCelsius: cpuCelsius,
+            medianCPUCelsius: temperatureTrend.record(cpuCelsius), memory: memory,
             memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime),
             highProcessorLoad: highProcessorLoad
         )

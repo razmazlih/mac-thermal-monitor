@@ -16,7 +16,8 @@ struct DashboardView: View {
             header
             card {
                 metricTitle("חום המחשב", icon: "thermometer.medium")
-                ThermalGauge(level: thermal.level, celsius: model.cpuCelsius, isOpen: model.isOpen, palette: palette)
+                ThermalGauge(level: thermal.level, medianCelsius: model.medianCPUCelsius,
+                             currentCelsius: model.cpuCelsius, isOpen: model.isOpen, palette: palette)
             }
             card {
                 metricTitle("שימוש בזיכרון", icon: "memorychip")
