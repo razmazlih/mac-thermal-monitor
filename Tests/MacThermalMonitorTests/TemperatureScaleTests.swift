@@ -18,3 +18,19 @@ final class TemperatureScaleTests: XCTestCase {
         XCTAssertNil(TemperatureScale.fraction(for: .infinity))
     }
 }
+
+extension TemperatureScaleTests {
+    func testNextColorAdvancesAtEachVisualBoundary() {
+        XCTAssertEqual(TemperatureScale.nextBand(after: 57), .yellow)
+        XCTAssertEqual(TemperatureScale.nextBand(after: 64.99), .yellow)
+        XCTAssertEqual(TemperatureScale.nextBand(after: 65), .orange)
+        XCTAssertEqual(TemperatureScale.nextBand(after: 80), .red)
+        XCTAssertNil(TemperatureScale.nextBand(after: 105))
+        XCTAssertNil(TemperatureScale.nextBand(after: .infinity))
+    }
+
+    func testReadoutDoesNotRoundAcrossColorBoundary() {
+        XCTAssertEqual(TemperatureScale.displayedCelsius(64.99), 64.9, accuracy: 0.000_001)
+        XCTAssertEqual(TemperatureScale.displayedCelsius(65), 65, accuracy: 0.000_001)
+    }
+}

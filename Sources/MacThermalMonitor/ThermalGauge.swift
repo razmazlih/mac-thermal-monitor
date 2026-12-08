@@ -45,7 +45,6 @@ struct ThermalGauge: View {
             ThermalSweep(angle: ThermalDial.end)
                 .stroke(dialColors, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                 .opacity(0.65)
-            ThermalTicks(rule: palette.rule, label: palette.muted)
 
             if let angle {
                 ThermalSweep(angle: angle)
@@ -54,27 +53,31 @@ struct ThermalGauge: View {
                     .blur(radius: 5)
                 ThermalSweep(angle: angle)
                     .stroke(dialColors, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                marker(angle: angle)
             }
+            ThermalTicks(palette: palette)
+            if let angle { marker(angle: angle) }
         }
         .animation(isOpen && !reduceMotion ? .easeInOut(duration: 0.5) : nil, value: angle)
     }
 
     private var dialColors: AngularGradient {
         AngularGradient(
-            stops: [
-                .init(color: palette.thermal(.critical), location: 0),
-                .init(color: palette.thermal(.critical), location: 0.14),
-                .init(color: palette.thermal(.serious), location: 0.23),
-                .init(color: palette.thermal(.serious), location: 0.30),
-                .init(color: palette.thermal(.fair), location: 0.39),
-                .init(color: palette.thermal(.fair), location: 0.48),
-                .init(color: palette.thermal(.nominal), location: 0.59),
-                .init(color: palette.thermal(.nominal), location: 1)
-            ],
+            stops: dialColorStops,
             center: UnitPoint(x: 0.5, y: ThermalDial.centerY / ThermalDial.height),
             startAngle: .degrees(ThermalDial.end), endAngle: .degrees(ThermalDial.start)
         )
+    }
+
+    private var dialColorStops: [Gradient.Stop] {
+        let bands = TemperatureScale.Band.allCases
+        return bands.indices.reversed().flatMap { index -> [Gradient.Stop] in
+            let band = bands[index]
+            let upper = index + 1 < bands.count ? bands[index + 1].lowerBound : TemperatureScale.maximum
+            let start = TemperatureScale.fraction(for: upper) ?? 1
+            let end = TemperatureScale.fraction(for: band.lowerBound) ?? 0
+            let color = palette.thermal(band.tint)
+            return [.init(color: color, location: 1 - start), .init(color: color, location: 1 - end)]
+        }
     }
 
     @ViewBuilder
@@ -96,7 +99,7 @@ struct ThermalGauge: View {
         VStack(spacing: 3) {
             Group {
                 if let celsius {
-                    let rounded = celsius.rounded()
+                    let rounded = TemperatureScale.displayedCelsius(celsius)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         if #available(macOS 14, *), !reduceMotion {
                             digits(rounded)
@@ -111,7 +114,7 @@ struct ThermalGauge: View {
                     }
                     .environment(\.layoutDirection, .leftToRight)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("טמפרטורת המעבד, \(Int(rounded)) מעלות צלזיוס")
+                    .accessibilityLabel("טמפרטורת המעבד, \(rounded.formatted(.number.precision(.fractionLength(0...1)))) מעלות צלזיוס")
                 } else {
                     Text("—")
                         .font(.system(size: 39, weight: .semibold, design: .rounded))
@@ -134,11 +137,37 @@ struct ThermalGauge: View {
                 .background(palette.thermal(level).opacity(0.11), in: Capsule())
                 .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
                 .accessibilityIdentifier("thermalState")
+
+            colorDistance
+                .frame(height: 12)
+        }
+    }
+
+    @ViewBuilder
+    private var colorDistance: some View {
+        if let celsius, let next = TemperatureScale.nextBand(after: celsius) {
+            let remaining = next.lowerBound - TemperatureScale.displayedCelsius(celsius)
+            let degrees = remaining.formatted(.number.precision(.fractionLength(0...1)))
+            HStack(spacing: 4) {
+                Circle().fill(palette.thermal(next.tint)).frame(width: 4, height: 4)
+                Text("עוד \u{2066}\(degrees)°\u{2069} ל\(next.title) בסולם")
+                    .font(.system(size: 10, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.muted)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("עוד \(degrees) מעלות לצבע \(next.title) בסולם")
+            .accessibilityIdentifier("temperatureColorDistance")
+        } else if celsius != nil {
+            Text("אזור אדום בסולם")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(palette.muted)
+                .accessibilityIdentifier("temperatureColorDistance")
         }
     }
 
     private func digits(_ value: Double) -> Text {
-        Text(value.formatted(.number.precision(.fractionLength(0))))
+        Text(value.formatted(.number.precision(.fractionLength(0...1))))
             .font(.system(size: 45, weight: .semibold, design: .rounded))
             .monospacedDigit()
     }
@@ -217,31 +246,64 @@ private enum ThermalDial {
     }
 }
 
+private extension TemperatureScale.Band {
+    var tint: ThermalLevel {
+        switch self {
+        case .green: .nominal
+        case .yellow: .fair
+        case .orange: .serious
+        case .red: .critical
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .green: "ירוק"
+        case .yellow: "צהוב"
+        case .orange: "כתום"
+        case .red: "אדום"
+        }
+    }
+}
+
 private struct ThermalTicks: View {
-    let rule: Color
-    let label: Color
+    let palette: DashboardPalette
 
     var body: some View {
         Canvas { context, size in
             let center = ThermalDial.center(of: CGRect(origin: .zero, size: size))
             let intervals = 24
             for tick in 0...intervals {
+                let angle = ThermalDial.angle(at: Double(tick) / Double(intervals))
                 let major = tick.isMultiple(of: 6)
-                let fraction = Double(tick) / Double(intervals)
-                let angle = ThermalDial.angle(at: fraction)
                 var mark = Path()
                 mark.move(to: ThermalDial.point(angle, radius: ThermalDial.radius - 11, center: center))
                 mark.addLine(to: ThermalDial.point(angle, radius: ThermalDial.radius - (major ? 17 : 14), center: center))
-                context.stroke(mark, with: .color(rule.opacity(major ? 0.40 : 0.15)), lineWidth: 1)
-                if major {
-                    let value = Int(TemperatureScale.minimum + (TemperatureScale.maximum - TemperatureScale.minimum) * fraction)
-                    var text = context.resolve(Text(verbatim: String(value))
-                        .font(.system(size: 9, weight: .medium, design: .monospaced)))
-                    text.shading = .color(label)
-                    context.draw(text, at: ThermalDial.point(angle, radius: ThermalDial.radius + 19, center: center))
-                }
+                context.stroke(mark, with: .color(palette.rule.opacity(major ? 0.36 : 0.15)), lineWidth: 1)
             }
+
+            for band in TemperatureScale.Band.allCases {
+                let fraction = TemperatureScale.fraction(for: band.lowerBound) ?? 0
+                let angle = ThermalDial.angle(at: fraction)
+                if band != .green {
+                    var divider = Path()
+                    divider.move(to: ThermalDial.point(angle, radius: ThermalDial.radius - 5, center: center))
+                    divider.addLine(to: ThermalDial.point(angle, radius: ThermalDial.radius + 6, center: center))
+                    context.stroke(divider, with: .color(palette.surfaceTop), lineWidth: 2)
+                }
+                drawLabel(band.lowerBound, at: angle, color: palette.thermal(band.tint), center: center, in: context)
+            }
+            drawLabel(TemperatureScale.maximum, at: ThermalDial.end, color: palette.muted, center: center, in: context)
         }
+        .allowsHitTesting(false)
+    }
+
+    private func drawLabel(_ value: Double, at angle: Double, color: Color, center: CGPoint,
+                           in context: GraphicsContext) {
+        var text = context.resolve(Text(verbatim: String(Int(value)))
+            .font(.system(size: 9, weight: .semibold, design: .monospaced)))
+        text.shading = .color(color)
+        context.draw(text, at: ThermalDial.point(angle, radius: ThermalDial.radius + 19, center: center))
     }
 }
 
