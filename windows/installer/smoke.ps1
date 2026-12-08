@@ -14,8 +14,14 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Thermal Monito
 $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startupName = 'ThermalMonitorWindows'
 
-if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $shortcut) -or
-    $null -ne (Get-ItemPropertyValue -LiteralPath $startupKey -Name $startupName -ErrorAction SilentlyContinue)) {
+function Test-StartupValue {
+    if (-not (Test-Path -LiteralPath $startupKey)) {
+        return $false
+    }
+    return (Get-Item -LiteralPath $startupKey).GetValueNames() -contains $startupName
+}
+
+if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $shortcut) -or (Test-StartupValue)) {
     throw 'Use this smoke check on a clean Windows test machine without an existing Thermal Monitor installation.'
 }
 if (Test-Path -LiteralPath $report) {
@@ -40,7 +46,14 @@ try {
         throw 'Installation did not create the application and its Start menu shortcut.'
     }
 
-    Invoke-CheckedProcess $app "--smoke-test `"$report`""
+    try {
+        Invoke-CheckedProcess $app "--smoke-test `"$report`""
+    } catch {
+        if (Test-Path -LiteralPath $report) {
+            Get-Content -LiteralPath $report -Raw | Write-Host
+        }
+        throw
+    }
     $checks = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
     if ($checks.passed -ne $true -or $checks.physicalMemoryBytes -le 0 -or
         $null -eq $checks.processorLoadPercent -or
@@ -62,6 +75,6 @@ try {
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $shortcut)) {
     throw 'Uninstallation left the executable or Start menu shortcut behind.'
 }
-if ((Get-Item -LiteralPath $startupKey).GetValueNames() -contains $startupName) {
+if (Test-StartupValue) {
     throw 'Uninstallation left the automatic startup entry behind.'
 }

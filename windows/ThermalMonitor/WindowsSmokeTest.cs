@@ -40,7 +40,7 @@ internal static class WindowsSmokeTest
                 {
                     try
                     {
-                        VerifySettings(monitor);
+                        VerifySettings(monitor, directory);
                         CaptureDashboard(directory, dark: false);
                         CaptureDashboard(directory, dark: true);
                         if (uiFailure is not null)
@@ -82,7 +82,7 @@ internal static class WindowsSmokeTest
         }
     }
 
-    private static void VerifySettings(MonitorApplication monitor)
+    private static void VerifySettings(MonitorApplication monitor, string directory)
     {
         Exception? failure = null;
         using var interact = new System.Windows.Forms.Timer { Interval = 150 };
@@ -103,6 +103,7 @@ internal static class WindowsSmokeTest
                 Require(delay.Enabled, "Enabling alerts must enable the delay selector.");
                 delay.SelectedIndex = 1;
                 startup.Checked = true;
+                Capture(dialog, Path.Combine(directory, "settings.png"));
                 Find<Button>(dialog, "savePreferences").PerformClick();
             }
             catch (Exception ex)
@@ -124,24 +125,45 @@ internal static class WindowsSmokeTest
     {
         using var form = new DashboardForm(() => { }, () => { }, darkOverride: dark);
         const ulong gib = 1UL << 30;
-        form.UpdateReading(new(87.1, 82.4, 0.82, 0.82,
+        var example = new MetricsSnapshot(87.1, 82.4, 0.82, 0.82,
             new MemoryReading(28 * gib, 64 * gib), null, MemoryPressureLevel.Normal, ThermalLevel.Serious,
-            TemperatureSource: "חיישן מעבד"));
+            TemperatureSource: "חיישן מעבד");
+        form.UpdateReading(example);
         var area = Screen.PrimaryScreen?.WorkingArea ?? Screen.GetWorkingArea(Point.Empty);
         form.ShowAt(new Point(area.Right - 10, area.Bottom));
+
         var advice = Find<Label>(form, "currentThermalAdvice");
-        var critical = Find<Button>(form, "thermalAdvice.Critical");
-        string actualAdvice = advice.Text;
-        critical.PerformClick();
-        Require(advice.Text != actualAdvice, "Selecting a thermal band must show its advice.");
-        critical.PerformClick();
-        Require(advice.Text == actualAdvice, "Selecting the same band again must restore live advice.");
-        Require(Find<Label>(form, "cpuTemperature").Text != Find<Label>(form, "currentCPUTemperature").Text,
-            "The median and live temperature must have separate readouts.");
+        var state = Find<Label>(form, "thermalState");
+        string seriousAdvice = advice.Text;
+        form.UpdateReading(example with { ThermalLevel = ThermalLevel.Critical });
+        Require(advice.Text != seriousAdvice && state.Text.Contains("קריטי"),
+            "A change in heat level must update the state and recommendation.");
+        form.UpdateReading(example);
+        Capture(form, Path.Combine(directory, dark ? "dashboard-dark.png" : "dashboard-light.png"));
+        Require(advice.Text == seriousAdvice && state.Text.Contains("גבוה"),
+            "The recommendation must follow the active band.");
+        Require(Find<Label>(form, "cpuTemperature").Text == "82.4",
+            "The main temperature must display the rolling median.");
+        Require(Find<Label>(form, "memoryUsedPercent").Text.Contains("44"),
+            "The RAM readout must display the measured fraction.");
+
+        foreach (string name in new[] { "dashboardHeading", "heatHeading", "cpuTemperature",
+            "currentThermalAdvice", "memoryUsedPercent", "memoryUsedCapacity", "liveActivity" })
+        {
+            var label = Find<Label>(form, name);
+            Size preferred = label.GetPreferredSize(new Size(label.Width, 0));
+            Require(label.Visible && form.ClientRectangle.Contains(label.Bounds)
+                && preferred.Height <= label.Height + 1,
+                $"Dashboard text '{name}' must fit its visible label.");
+        }
+    }
+
+    private static void Capture(Form form, string path)
+    {
         form.Refresh();
         using var bitmap = new Bitmap(form.Width, form.Height);
         form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
-        bitmap.Save(Path.Combine(directory, dark ? "dashboard-dark.png" : "dashboard-light.png"), ImageFormat.Png);
+        bitmap.Save(path, ImageFormat.Png);
     }
 
     private static T Find<T>(Control root, string name) where T : Control

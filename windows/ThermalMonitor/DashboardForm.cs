@@ -17,7 +17,8 @@ internal sealed class DashboardForm : Form
     private static readonly Rectangle HeatCard = new(16, 65, 354, 321);
     private static readonly Rectangle MemoryCard = new(16, 398, 354, 112);
     private static readonly Rectangle ActivityCard = new(16, 522, 354, 92);
-    private static readonly Rectangle AdviceCard = new(32, 311, 322, 59);
+    private static readonly Rectangle AdviceCard = new(32, 311, 322, 64);
+    private static readonly Rectangle BadgeBounds = new(115, 216, 156, 24);
     private static readonly Rectangle MemoryTrack = new(32, 488, 322, 7);
     private static readonly PointF DialCenter = new(193, 239);
 
@@ -36,8 +37,7 @@ internal sealed class DashboardForm : Form
     private readonly Label heatHeading;
     private readonly Label medianTemperature;
     private readonly Label medianUnit;
-    private readonly Label currentTemperature;
-    private readonly ChipButton thermalBadge;
+    private readonly Label thermalBadge;
     private readonly Label nextBand;
     private readonly Label adviceTitle;
     private readonly Label adviceBody;
@@ -45,11 +45,10 @@ internal sealed class DashboardForm : Form
     private readonly Label memoryCapacity;
     private readonly Label[] activityText;
     private readonly Label[] activityIcons;
-    private readonly ChipButton[] levelButtons;
+    private readonly Label[] levelIndicators;
 
     private DashboardPalette palette = new(false);
     private MetricsSnapshot? snapshot;
-    private ThermalLevel? previewLevel;
     private float scale = 1;
     private Point? anchor;
     private long animationStart;
@@ -58,6 +57,7 @@ internal sealed class DashboardForm : Form
     private float? fromMemory;
     private float? memoryPosition;
     private int? nextBandIndex;
+    private float nextBandDotX;
     private bool recentlyCooled;
 
     public DashboardForm(Action openSettings, Action quit, bool? darkOverride = null, bool dismissOnDeactivate = true)
@@ -80,53 +80,40 @@ internal sealed class DashboardForm : Form
         hints.SetToolTip(settings, "הגדרות (Ctrl+,)");
         heatHeading = LabelAt("heatHeading", "חום המחשב", new(42, 79, 292, 22), 14, FontStyle.Bold, muted: true);
 
-        medianTemperature = LabelAt("cpuTemperature", "—", new(172, 160, 80, 42), 37, FontStyle.Bold, ContentAlignment.MiddleCenter);
+        medianTemperature = LabelAt("cpuTemperature", "—", new(127, 158, 132, 51), 38, FontStyle.Bold, ContentAlignment.MiddleCenter);
         medianTemperature.AccessibleName = "חציון טמפרטורה";
-        medianUnit = LabelAt("medianUnit", "°C", new(252, 178, 23, 24), 14, FontStyle.Bold, ContentAlignment.MiddleLeft, muted: true);
+        medianUnit = LabelAt("medianUnit", "°C", new(252, 180, 26, 24), 15, FontStyle.Bold, ContentAlignment.MiddleLeft, muted: true);
         medianUnit.Visible = false;
-        LabelAt("medianCaption", "חציון", new(179, 202, 78, 17), 11, align: ContentAlignment.MiddleCenter, muted: true);
-        currentTemperature = LabelAt("currentCPUTemperature", "—", new(111, 171, 61, 27), 18, FontStyle.Bold, ContentAlignment.MiddleCenter);
-        currentTemperature.AccessibleName = "טמפרטורה עכשיו";
-        LabelAt("currentCaption", "עכשיו", new(116, 198, 57, 17), 11, align: ContentAlignment.MiddleCenter, muted: true);
-        thermalBadge = ButtonAt("thermalState", "לא זמין", "הערכת מצב החום", new(127, 220, 132, 20), 11);
-        thermalBadge.TabStop = false;
-        thermalBadge.HitTarget = false;
-        thermalBadge.Cursor = Cursors.Default;
-        thermalBadge.AccessibleRole = AccessibleRole.StaticText;
+        thermalBadge = LabelAt("thermalState", "מצב החום · לא זמין", BadgeBounds, 12, FontStyle.Bold,
+            ContentAlignment.MiddleCenter, rightToLeft: true);
         hints.SetToolTip(thermalBadge, "הערכה לפי חיישן המעבד או דיווח על האטה עקב חום");
-        nextBand = LabelAt("temperatureColorDistance", "", new(85, 241, 208, 18), 11, FontStyle.Bold, ContentAlignment.MiddleCenter, muted: true);
+        nextBand = LabelAt("temperatureColorDistance", "", new(72, 240, 242, 23), 12, FontStyle.Bold,
+            ContentAlignment.MiddleCenter, muted: true, rightToLeft: true);
 
-        levelButtons = Levels.Select((level, index) =>
+        levelIndicators = Levels.Select((level, index) =>
         {
-            var button = ButtonAt($"thermalAdvice.{level}", LevelTitle(level), $"המלצה למצב {LevelTitle(level)}",
-                new(32 + (Levels.Length - 1 - index) * 82, 270, 76, 33), 11);
-            button.HasIndicator = true;
-            button.Click += (_, _) =>
-            {
-                previewLevel = previewLevel == level || snapshot?.ThermalLevel == level ? null : level;
-                UpdateAdvice();
-            };
-            hints.SetToolTip(button, $"המלצה למצב {LevelTitle(level)}");
-            return button;
+            var bounds = IndicatorBounds(index);
+            return LabelAt($"thermalLevel.{level}", LevelTitle(level), new(bounds.X, bounds.Y + 10, bounds.Width, 22),
+                12, FontStyle.Bold, ContentAlignment.MiddleCenter, rightToLeft: true);
         }).ToArray();
 
-        adviceTitle = LabelAt("adviceHeading", "", new(52, 316, 272, 18), 11, FontStyle.Bold);
-        adviceBody = LabelAt("currentThermalAdvice", "", new(42, 332, 282, 29), 12,
+        adviceTitle = LabelAt("adviceHeading", "המלצה לפי מצב החום", new(52, 314, 272, 20), 12, FontStyle.Bold);
+        adviceBody = LabelAt("currentThermalAdvice", "", new(42, 334, 282, 39), 14,
             align: ContentAlignment.TopRight);
         adviceBody.AutoEllipsis = false;
 
         LabelAt("memoryHeading", "שימוש בזיכרון", new(42, 410, 292, 20), 14, FontStyle.Bold, muted: true);
         memoryPercent = LabelAt("memoryUsedPercent", "לא זמין", new(214, 432, 140, 45), 30, FontStyle.Bold);
         memoryPercent.AccessibleName = "אחוז זיכרון בשימוש";
-        memoryCapacity = LabelAt("memoryUsedCapacity", "", new(32, 447, 183, 26), 12,
-            align: ContentAlignment.MiddleLeft, muted: true);
+        memoryCapacity = LabelAt("memoryUsedCapacity", "", new(32, 445, 183, 27), 13,
+            align: ContentAlignment.MiddleLeft, muted: true, rightToLeft: true);
         memoryCapacity.AccessibleName = "זיכרון בשימוש מתוך הקיבולת";
 
-        LabelAt("activityHeading", "מה קורה עכשיו", new(42, 535, 292, 19), 13, FontStyle.Bold, muted: true);
+        LabelAt("activityHeading", "מה קורה עכשיו", new(42, 534, 292, 20), 14, FontStyle.Bold, muted: true);
         activityText =
         [
-            LabelAt("liveActivity", "", new(37, 554, 293, 23), 13),
-            LabelAt("liveActivity2", "", new(37, 577, 293, 23), 13),
+            LabelAt("liveActivity", "", new(37, 554, 293, 23), 14),
+            LabelAt("liveActivity2", "", new(37, 577, 293, 23), 14),
         ];
         activityIcons =
         [
@@ -134,13 +121,11 @@ internal sealed class DashboardForm : Form
             LabelAt("activityIcon2", "", new(335, 577, 20, 23), 13, FontStyle.Bold, ContentAlignment.MiddleCenter),
         ];
 
-        var exit = ButtonAt("quitMonitor", "יציאה", "יציאה", new(17, 626, 54, 21), 11);
+        var exit = ButtonAt("quitMonitor", "יציאה", "יציאה", new(17, 625, 54, 24), 12);
         exit.Plain = true;
         exit.Click += (_, _) => quit();
         settings.TabIndex = 0;
-        for (int index = 0; index < levelButtons.Length; index++)
-            levelButtons[index].TabIndex = index + 1;
-        exit.TabIndex = levelButtons.Length + 1;
+        exit.TabIndex = 1;
 
         animation.Tick += (_, _) => Animate();
         ApplyScale(DeviceDpi / 96f);
@@ -185,7 +170,6 @@ internal sealed class DashboardForm : Form
         base.OnVisibleChanged(e);
         if (Visible) return;
         animation.Stop();
-        previewLevel = null;
         snapshot = null;
         temperaturePosition = memoryPosition = null;
         recentlyCooled = false;
@@ -217,7 +201,6 @@ internal sealed class DashboardForm : Form
 
     public void UpdateReading(MetricsSnapshot reading, bool recentlyCooled = false)
     {
-        if (snapshot?.ThermalLevel != reading.ThermalLevel) previewLevel = null;
         snapshot = reading;
         this.recentlyCooled = recentlyCooled;
         RefreshReadingLabels();
@@ -276,23 +259,19 @@ internal sealed class DashboardForm : Form
     {
         var level = snapshot?.ThermalLevel ?? ThermalLevel.Unknown;
         var median = snapshot?.MedianCpuCelsius;
-        var instant = snapshot?.CpuCelsius;
         heatHeading.Text = snapshot?.TemperatureSource is { } source ? $"חום המחשב · {source}" : "חום המחשב";
         medianTemperature.Text = median is { } value ? Celsius(value) : "—";
-        medianTemperature.Font = FontFor(medianTemperature.Text.Length switch { >= 5 => 26, 4 => 31, _ => 37 }, FontStyle.Bold);
         medianUnit.Visible = median is not null;
-        currentTemperature.Text = instant is { } current ? $"{Celsius(current)}°C" : "—";
-        currentTemperature.Font = FontFor(currentTemperature.Text.Length >= 6 ? 15 : 18, FontStyle.Bold);
+        var valueWidth = medianTemperature.GetPreferredSize(Size.Empty).Width + Px(4);
+        var unitWidth = median is null ? 0 : medianUnit.Width;
+        var left = (ClientSize.Width - valueWidth - unitWidth) / 2;
+        medianTemperature.SetBounds(left, Px(158), valueWidth, Px(51));
+        medianUnit.Left = medianTemperature.Right;
         medianTemperature.AccessibleDescription = median is null ? "לא זמין" : $"{medianTemperature.Text} מעלות צלזיוס";
-        currentTemperature.AccessibleDescription = instant is null ? "לא זמין" : $"{Celsius(instant.Value)} מעלות צלזיוס";
-        hints.SetToolTip(medianTemperature, snapshot?.TemperatureSource ?? "חציון חמש הדגימות האחרונות");
-        hints.SetToolTip(currentTemperature, snapshot?.TemperatureSource ?? "הדגימה האחרונה");
+        hints.SetToolTip(medianTemperature, "חציון חמש הדגימות האחרונות");
 
-        thermalBadge.Text = level == ThermalLevel.Unknown ? LevelTitle(level) : $"{LevelTitle(level)} · הערכה";
-        thermalBadge.AccessibleDescription = thermalBadge.Text;
-        thermalBadge.Accent = palette.Thermal(level);
-        thermalBadge.IsSelected = true;
-        thermalBadge.Invalidate();
+        thermalBadge.Text = $"מצב החום · {LevelTitle(level)}";
+        thermalBadge.ForeColor = palette.Thermal(level);
 
         nextBandIndex = null;
         nextBand.Text = string.Empty;
@@ -303,11 +282,13 @@ internal sealed class DashboardForm : Form
             {
                 nextBandIndex = next;
                 var difference = Boundaries[next] - TruncatedCelsius(temperature);
-                nextBand.Text = $"עוד {Number(difference)}° ל{BandNames[next]} בסולם";
+                nextBand.Text = $"עוד \u2066{Number(difference)}°\u2069 ל{BandNames[next]} בסולם הטמפרטורה";
+                var textWidth = Math.Min(nextBand.Width, nextBand.GetPreferredSize(Size.Empty).Width) / scale;
+                nextBandDotX = (DashboardWidth + textWidth) / 2 + 3;
             }
             else
             {
-                nextBand.Text = "אזור אדום בסולם";
+                nextBand.Text = "אזור אדום בסולם הטמפרטורה";
             }
         }
 
@@ -325,15 +306,12 @@ internal sealed class DashboardForm : Form
             memoryCapacity.Text = string.Empty;
         }
 
-        UpdateAdvice();
+        UpdateAdvice(level);
         UpdateActivity();
     }
 
-    private void UpdateAdvice()
+    private void UpdateAdvice(ThermalLevel level)
     {
-        var actual = snapshot?.ThermalLevel ?? ThermalLevel.Unknown;
-        var level = previewLevel ?? actual;
-        adviceTitle.Text = previewLevel.HasValue ? $"המלצה · {LevelTitle(level)}" : "המלצה לפי מצב החום";
         adviceTitle.ForeColor = palette.Thermal(level);
         adviceBody.Text = level switch
         {
@@ -346,14 +324,11 @@ internal sealed class DashboardForm : Form
 
         for (int index = 0; index < Levels.Length; index++)
         {
-            var button = levelButtons[index];
-            button.Accent = palette.Thermal(Levels[index]);
-            button.IsSelected = Levels[index] == level;
-            button.IsCurrent = Levels[index] == actual;
-            button.Invalidate();
+            bool isCurrent = Levels[index] == level;
+            var indicator = levelIndicators[index];
+            indicator.ForeColor = isCurrent ? palette.Thermal(level) : palette.Muted;
+            indicator.AccessibleDescription = isCurrent ? "מצב החום הנוכחי" : null;
         }
-
-        Invalidate(RectAt(AdviceCard));
     }
 
     private void UpdateActivity()
@@ -368,12 +343,12 @@ internal sealed class DashboardForm : Form
             items.Add(($"מצב החום ירד לדרגה ״{LevelTitle(actual)}״", "↘", palette.Thermal(ThermalLevel.Nominal)));
 
         if (pressure == MemoryPressureLevel.Critical)
-            items.Add(("לחץ זיכרון קריטי · כדאי לסגור יישומים כבדים", "!", palette.Thermal(ThermalLevel.Critical)));
+            items.Add(("לחץ זיכרון קריטי · סגרו יישומים כבדים", "!", palette.Thermal(ThermalLevel.Critical)));
         else if (pressure == MemoryPressureLevel.Warning)
             items.Add(("לחץ זיכרון מוגבר", "!", palette.Thermal(ThermalLevel.Fair)));
 
         if (snapshot?.HighProcessorLoad is { } load)
-            items.Add(($"עומס מעבד גבוה · \u200E{load:P0}\u200E מהקיבולת הכוללת", "◈", palette.Thermal(ThermalLevel.Fair)));
+            items.Add(($"עומס מעבד גבוה · \u2066{load:P0}\u2069 מהקיבולת", "◈", palette.Thermal(ThermalLevel.Fair)));
 
         if (snapshot?.MemoryChangeGiB is { } change)
         {
@@ -452,15 +427,17 @@ internal sealed class DashboardForm : Form
     }
 
     private Label LabelAt(string name, string text, Rectangle bounds, float size, FontStyle weight = FontStyle.Regular,
-        ContentAlignment align = ContentAlignment.MiddleRight, bool muted = false)
+        ContentAlignment align = ContentAlignment.MiddleRight, bool muted = false, bool? rightToLeft = null)
     {
+        bool rtl = rightToLeft ?? align is ContentAlignment.MiddleRight or ContentAlignment.TopRight;
         var label = new Label
         {
             Name = name,
             Text = text,
             // With RightToLeft enabled WinForms mirrors ContentAlignment.
-            TextAlign = align switch
+            TextAlign = !rtl ? align : align switch
             {
+                ContentAlignment.MiddleLeft => ContentAlignment.MiddleRight,
                 ContentAlignment.MiddleRight => ContentAlignment.MiddleLeft,
                 ContentAlignment.TopRight => ContentAlignment.TopLeft,
                 _ => align,
@@ -469,9 +446,7 @@ internal sealed class DashboardForm : Form
             AutoEllipsis = true,
             UseMnemonic = false,
             UseCompatibleTextRendering = true,
-            RightToLeft = align is ContentAlignment.MiddleRight or ContentAlignment.TopRight
-                ? RightToLeft.Yes
-                : RightToLeft.No,
+            RightToLeft = rtl ? RightToLeft.Yes : RightToLeft.No,
             Tag = muted,
             AccessibleRole = AccessibleRole.StaticText,
         };
@@ -511,11 +486,13 @@ internal sealed class DashboardForm : Form
         DrawDial(e.Graphics);
         DrawMemoryTrack(e.Graphics);
         DrawHeadings(e.Graphics);
+        DrawThermalStatus(e.Graphics);
 
-        using var adviceFill = new SolidBrush(Color.FromArgb(13, palette.Thermal(previewLevel ?? snapshot?.ThermalLevel ?? ThermalLevel.Unknown)));
+        var adviceTint = palette.Thermal(snapshot?.ThermalLevel ?? ThermalLevel.Unknown);
+        using var adviceFill = new SolidBrush(Color.FromArgb(13, adviceTint));
         using var advicePath = Rounded(AdviceCard, 9);
         e.Graphics.FillPath(adviceFill, advicePath);
-        using var adviceIcon = new Pen(palette.Thermal(previewLevel ?? snapshot?.ThermalLevel ?? ThermalLevel.Unknown), 1.3f);
+        using var adviceIcon = new Pen(adviceTint, 1.3f);
         e.Graphics.DrawArc(adviceIcon, 333, 320, 12, 7, 150, 260);
         e.Graphics.DrawLine(adviceIcon, 333, 325, 343, 321);
         e.Graphics.Restore(state);
@@ -528,6 +505,38 @@ internal sealed class DashboardForm : Form
         using var edge = new Pen(palette.CardEdge);
         graphics.FillPath(brush, path);
         graphics.DrawPath(edge, path);
+    }
+
+    private static Rectangle IndicatorBounds(int index) =>
+        new(32 + (Levels.Length - 1 - index) * 82, 270, 76, 33);
+
+    private void DrawThermalStatus(Graphics graphics)
+    {
+        var current = snapshot?.ThermalLevel ?? ThermalLevel.Unknown;
+        using var badge = Rounded(BadgeBounds, BadgeBounds.Height / 2f);
+        using var badgeFill = new SolidBrush(Color.FromArgb(28, palette.Thermal(current)));
+        graphics.FillPath(badgeFill, badge);
+
+        for (int index = 0; index < Levels.Length; index++)
+        {
+            var bounds = IndicatorBounds(index);
+            var tint = palette.Thermal(Levels[index]);
+            bool selected = Levels[index] == current;
+            using var path = Rounded(bounds, 7);
+            using var fill = new SolidBrush(Color.FromArgb(selected ? 30 : 12, tint));
+            using var border = new Pen(Color.FromArgb(selected ? 100 : 40, tint));
+            graphics.FillPath(fill, path);
+            graphics.DrawPath(border, path);
+
+            float center = bounds.Left + bounds.Width / 2f;
+            float halfLength = selected ? 8.5f : 4;
+            using var mark = new Pen(Color.FromArgb(selected ? 255 : 135, tint), 3)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+            };
+            graphics.DrawLine(mark, center - halfLength, bounds.Top + 7, center + halfLength, bounds.Top + 7);
+        }
     }
 
     private void DrawDial(Graphics graphics)
@@ -584,7 +593,7 @@ internal sealed class DashboardForm : Form
         if (nextBandIndex is { } next)
         {
             using var dot = new SolidBrush(palette.Thermal(Levels[next]));
-            graphics.FillEllipse(dot, 280, 248, 4, 4);
+            graphics.FillEllipse(dot, nextBandDotX, 249.5f, 4, 4);
         }
     }
 
@@ -694,22 +703,7 @@ internal sealed class DashboardForm : Form
         internal DashboardPalette Palette { get; set; } = new(false);
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        internal Color? Accent { get; set; }
-
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         internal bool Plain { get; set; }
-
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        internal bool HasIndicator { get; set; }
-
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        internal bool IsSelected { get; set; }
-
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        internal bool IsCurrent { get; set; }
-
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        internal bool HitTarget { get; set; } = true;
 
         public ChipButton()
         {
@@ -722,15 +716,10 @@ internal sealed class DashboardForm : Form
             FlatAppearance.MouseDownBackColor = Color.Transparent;
         }
 
-        protected override void OnClick(EventArgs e)
-        {
-            if (HitTarget) base.OnClick(e);
-        }
-
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
-            hovered = HitTarget;
+            hovered = true;
             Invalidate();
         }
 
@@ -745,8 +734,7 @@ internal sealed class DashboardForm : Form
         {
             var graphics = e.Graphics;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            bool badge = !HitTarget;
-            float scale = Font.Size / (HasIndicator || !HitTarget || Plain ? 11f : 19f);
+            float scale = Font.Size / (Plain ? 12f : 19f);
             using var textFormat = new StringFormat
             {
                 Alignment = StringAlignment.Center,
@@ -754,43 +742,19 @@ internal sealed class DashboardForm : Form
                 FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.DirectionRightToLeft,
                 Trimming = StringTrimming.EllipsisCharacter,
             };
-            Color ink = Accent is { } tint && (IsSelected || badge) ? tint : Palette.Muted;
             RectangleF textBounds = ClientRectangle;
             var bounds = new RectangleF(0.5f, 0.5f, ClientSize.Width - 1f, ClientSize.Height - 1f);
 
-            if (badge)
-            {
-                var width = graphics.MeasureString(Text, Font).Width + 10 * scale;
-                bounds.Inflate(-(bounds.Width - width) / 2f, -1);
-            }
-
-            using var path = Rounded(bounds, badge ? bounds.Height / 2f : 8 * scale);
+            using var path = Rounded(bounds, 8 * scale);
             if (!Plain || hovered)
             {
-                var fill = Accent ?? Palette.CardEdge;
-                using var background = new SolidBrush(Color.FromArgb(hovered ? 48 : IsSelected ? 28 : 16, fill));
+                using var background = new SolidBrush(Color.FromArgb(hovered ? 48 : 16, Palette.CardEdge));
                 graphics.FillPath(background, path);
-                if (!badge)
-                {
-                    using var border = new Pen(Color.FromArgb(IsSelected ? 82 : 40, fill));
-                    graphics.DrawPath(border, path);
-                }
+                using var border = new Pen(Color.FromArgb(40, Palette.CardEdge));
+                graphics.DrawPath(border, path);
             }
 
-            if (HasIndicator)
-            {
-                var lineWidth = (IsCurrent ? 17 : 8) * scale;
-                using var mark = new Pen(Color.FromArgb(IsCurrent ? 255 : 125, Accent ?? ink), Math.Max(2, 3 * scale))
-                {
-                    StartCap = LineCap.Round,
-                    EndCap = LineCap.Round,
-                };
-                graphics.DrawLine(mark, (Width - lineWidth) / 2, 8 * scale, (Width + lineWidth) / 2, 8 * scale);
-                textBounds.Y += (int)(9 * scale);
-                textBounds.Height -= (int)(9 * scale);
-            }
-
-            using var textBrush = new SolidBrush(HitTarget && Accent is null && !Plain ? Palette.Ink : ink);
+            using var textBrush = new SolidBrush(Plain ? Palette.Muted : Palette.Ink);
             graphics.DrawString(Text, Font, textBrush, textBounds, textFormat);
 
             if (Focused && ShowFocusCues)
