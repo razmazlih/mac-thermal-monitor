@@ -15,7 +15,7 @@ struct ProcessorLoad {
         return consecutiveHighSamples == 2 ? usage : nil
     }
 
-    private mutating func sampleCPUUsage() -> Double? {
+    mutating func sampleCPUUsage() -> Double? {
         let host = mach_host_self()
         defer { mach_port_deallocate(mach_task_self_, host) }
 

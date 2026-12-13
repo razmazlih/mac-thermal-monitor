@@ -136,7 +136,7 @@ struct MonitorSettings: View {
                         Text(verbatim: "\(hardware.chip) · \(hardware.model)")
                             .font(.system(size: 12, weight: .semibold))
                         Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
-                        Text("כשהחלונית פתוחה, האפליקציה לומדת את הטמפרטורה הרגילה בעומסים דומים. אחרי 30 דגימות לכל רמת עומס, טווחי הצבע יכולים להשתנות. ההתראות נקבעות תמיד לפי macOS.")
+                        Text("הלמידה פועלת גם כשהחלונית סגורה, בערך כל חמש דקות בחיבור לחשמל בלבד. היא נעצרת ברקע במצב חיסכון או בעומס תרמי מוגבר. אחרי 30 דגימות לכל רמת עומס, טווחי הצבע יכולים להשתנות. ההתראות נקבעות תמיד לפי macOS.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

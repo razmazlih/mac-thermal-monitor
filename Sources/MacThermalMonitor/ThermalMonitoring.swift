@@ -152,6 +152,7 @@ final class ThermalMonitor: ObservableObject {
     private var notificationAuthorized = false
     private var authorizationTask: Task<Void, Never>?
     private var alertTimer: Task<Void, Never>?
+    var onScheduledCheck: (() -> Void)?
     private var thermalCheck: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard, processInfo: ProcessInfo = .processInfo) {
@@ -252,6 +253,7 @@ final class ThermalMonitor: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             self?.refreshThermalLevel()
+            self?.onScheduledCheck?()
         }
     }
 

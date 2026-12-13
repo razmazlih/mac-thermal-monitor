@@ -20,13 +20,30 @@ final class DashboardModel: ObservableObject {
     private var session: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
 
+    private var backgroundTask: Task<Void, Never>?
+
+    init() {
+        thermal.onScheduledCheck = { [weak self] in self?.learnInBackground() }
+        learnInBackground()
+    }
+
+    private func learnInBackground() {
+        guard !isOpen, !thermal.isSimulating, thermal.level == .nominal else { return }
+        backgroundTask?.cancel()
+        backgroundTask = Task(priority: .background) { [sampler] in
+            await sampler.learnInBackground()
+        }
+    }
+
     deinit {
+        backgroundTask?.cancel()
         samplingTask?.cancel()
     }
 
     func setMenuOpen(_ isOpen: Bool) {
         guard self.isOpen != isOpen else { return }
         if isOpen {
+            backgroundTask?.cancel()
             session &+= 1
             reading = nil
         }
@@ -83,6 +100,13 @@ private actor DashboardSampler {
     private lazy var profile = ThermalProfile(hardwareKey: MacHardware.current.profileKey)
     private var processor = ProcessorLoad()
     private var session: UInt64?
+
+    func learnInBackground() async {
+        guard let load = await BackgroundLearning.measureLoad(),
+              !Task.isCancelled, let temperature = temperatureSensor.sampleCelsius(),
+              !Task.isCancelled else { return }
+        profile.recordBackground(celsius: temperature, load: load, now: ProcessInfo.processInfo.systemUptime)
+    }
 
     func sample(session: UInt64) -> DashboardReading? {
         guard !Task.isCancelled else { return nil }

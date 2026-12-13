@@ -51,6 +51,13 @@ struct ThermalProfile {
         lastSample = nil
     }
 
+    // Share history and the write limit, never a foreground trend or alert duration.
+    mutating func recordBackground(celsius: Double, load: Double, now: TimeInterval) {
+        resetContinuity()
+        _ = record(celsius: celsius, load: load, nominal: true, now: now)
+        resetContinuity()
+    }
+
     mutating func record(celsius: Double?, load: Double?, nominal: Bool, now: TimeInterval) -> ThermalComparison {
         guard let celsius, Self.valid(celsius), let load, (0...1).contains(load) else {
             resetContinuity()
