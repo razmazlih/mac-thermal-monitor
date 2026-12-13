@@ -8,7 +8,9 @@ struct ThermalGauge: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var cpuBand: TemperatureScale.Band? { TemperatureScale.band(for: medianCelsius) }
+    let comparison: ThermalComparison
+    private var scale: TemperatureScale { comparison.scale }
+    private var cpuBand: TemperatureScale.Band? { scale.band(for: medianCelsius) }
 
     var body: some View {
         VStack(spacing: 9) {
@@ -23,6 +25,13 @@ struct ThermalGauge: View {
             }
             .frame(maxWidth: .infinity)
 
+            if medianCelsius != nil {
+                Text(comparison.caption)
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(comparison.sustained ? palette.thermal(.serious) : palette.muted)
+                    .accessibilityIdentifier("thermalComparison")
+            }
             ThermalAdvice(level: level, tint: palette.thermal(level))
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: level)
@@ -44,7 +53,7 @@ struct ThermalGauge: View {
                 ThermalSweep(angle: angle)
                     .stroke(dialColors, style: StrokeStyle(lineWidth: 7, lineCap: .round))
             }
-            ThermalTicks(palette: palette)
+            ThermalTicks(scale: scale, palette: palette)
             if let angle { marker(angle: angle) }
         }
         .animation(isOpen && !reduceMotion ? .easeInOut(duration: 0.5) : nil, value: angle)
@@ -62,9 +71,9 @@ struct ThermalGauge: View {
         let bands = TemperatureScale.Band.allCases
         return bands.indices.reversed().flatMap { index -> [Gradient.Stop] in
             let band = bands[index]
-            let upper = index + 1 < bands.count ? bands[index + 1].lowerBound : TemperatureScale.maximum
+            let upper = index + 1 < bands.count ? scale.boundary(bands[index + 1]) : TemperatureScale.maximum
             let start = TemperatureScale.fraction(for: upper) ?? 1
-            let end = TemperatureScale.fraction(for: band.lowerBound) ?? 0
+            let end = TemperatureScale.fraction(for: scale.boundary(band)) ?? 0
             let color = palette.arc(band)
             return [.init(color: color, location: 1 - start), .init(color: color, location: 1 - end)]
         }
@@ -97,7 +106,7 @@ struct ThermalGauge: View {
             let tint = cpuBand.map { palette.thermal($0.tint) } ?? palette.muted
             HStack(spacing: 5) {
                 if cpuBand != nil { Circle().frame(width: 6, height: 6) }
-                Text(TemperatureScale.badge(for: medianCelsius))
+                Text(scale.badge(for: medianCelsius))
                     .font(.system(size: 12, weight: .bold))
             }
             .foregroundStyle(tint)
@@ -150,8 +159,8 @@ struct ThermalGauge: View {
 
     @ViewBuilder
     private var colorDistance: some View {
-        if let celsius = medianCelsius, let next = TemperatureScale.nextBand(after: celsius) {
-            let remaining = next.lowerBound - TemperatureScale.displayedCelsius(celsius)
+        if let celsius = medianCelsius, let next = scale.nextBand(after: celsius) {
+            let remaining = scale.boundary(next) - TemperatureScale.displayedCelsius(celsius)
             let degrees = remaining.formatted(.number.precision(.fractionLength(0...1)))
             Text("עוד \u{2066}\(degrees)°\u{2069} לטווח ה\(next.rangeTitle)")
                 .font(.system(size: 11, weight: .medium))
@@ -208,6 +217,7 @@ private extension TemperatureScale.Band {
 }
 
 private struct ThermalTicks: View {
+    let scale: TemperatureScale
     let palette: DashboardPalette
 
     var body: some View {
@@ -224,7 +234,7 @@ private struct ThermalTicks: View {
             }
 
             for band in TemperatureScale.Band.allCases {
-                let fraction = TemperatureScale.fraction(for: band.lowerBound) ?? 0
+                let fraction = TemperatureScale.fraction(for: scale.boundary(band)) ?? 0
                 let angle = ThermalDial.angle(at: fraction)
                 if band != .green {
                     var divider = Path()
@@ -232,7 +242,7 @@ private struct ThermalTicks: View {
                     divider.addLine(to: ThermalDial.point(angle, radius: ThermalDial.radius + 6, center: center))
                     context.stroke(divider, with: .color(palette.surfaceTop), lineWidth: 2)
                 }
-                drawLabel(band.lowerBound, at: angle, color: palette.thermal(band.tint), center: center, in: context)
+                drawLabel(scale.boundary(band), at: angle, color: palette.thermal(band.tint), center: center, in: context)
             }
             drawLabel(TemperatureScale.maximum, at: ThermalDial.end, color: palette.muted, center: center, in: context)
         }

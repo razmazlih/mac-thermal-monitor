@@ -15,9 +15,17 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             card {
-                metricTitle("טמפרטורת המעבד", icon: "thermometer.medium")
+                HStack {
+                    metricTitle("טמפרטורת המעבד", icon: "thermometer.medium").layoutPriority(1)
+                    Spacer()
+                    Text(MacHardware.current.chip)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 ThermalGauge(level: thermal.level, medianCelsius: model.medianCPUCelsius,
-                             isOpen: model.isOpen, palette: palette)
+                             isOpen: model.isOpen, palette: palette, comparison: model.comparison)
             }
             card {
                 metricTitle("שימוש בזיכרון", icon: "memorychip")

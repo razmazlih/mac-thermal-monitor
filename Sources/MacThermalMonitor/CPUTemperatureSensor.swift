@@ -2,10 +2,10 @@ import Darwin
 import IOKit
 
 struct CPUTemperatureSensor {
-    private let chipBrand = Self.readChipBrand()
+    private let chipBrand = MacHardware.current.chip
 
     func sampleCelsius() -> Double? {
-        guard let chipBrand, let smc = AppleSMCTemperatures() else { return nil }
+        guard let smc = AppleSMCSensors() else { return nil }
         return Self.readCPU(chipBrand: chipBrand, read: smc.readCelsius)
     }
 
@@ -48,14 +48,6 @@ struct CPUTemperatureSensor {
         // Some Apple Silicon cores report exactly 40 °C while clock-gated.
         return probeKeys.compactMap(read).filter { $0 != 40 }.max()
     }
-
-    private static func readChipBrand() -> String? {
-        var bytes = [UInt8](repeating: 0, count: 128)
-        var count = bytes.count
-        guard sysctlbyname("machdep.cpu.brand_string", &bytes, &count, nil, 0) == 0,
-              count > 1 else { return nil }
-        return String(decoding: bytes.prefix(while: { $0 != 0 }), as: UTF8.self)
-    }
 }
 
 enum SMCTemperaturePayload {
@@ -75,7 +67,7 @@ enum SMCTemperaturePayload {
     }
 }
 
-private final class AppleSMCTemperatures {
+final class AppleSMCSensors {
     // AppleSMC's undocumented 80-byte user-client message. The actions below
     // only request key metadata and read sensor bytes.
     private enum Message {
@@ -107,6 +99,17 @@ private final class AppleSMCTemperatures {
     }
 
     func readCelsius(_ key: String) -> Double? {
+        guard let payload = read(key) else { return nil }
+        return SMCTemperaturePayload.decode(type: payload.type, bytes: payload.bytes)
+    }
+
+    func readFanCount() -> Int? {
+        guard let payload = read("FNum"), payload.type == "ui8 ", let count = payload.bytes.first,
+              count != UInt8.max else { return nil }
+        return Int(count)
+    }
+
+    private func read(_ key: String) -> (type: String, bytes: [UInt8])? {
         guard key.utf8.count == 4 else { return nil }
         var request = [UInt8](repeating: 0, count: Message.byteCount)
         request.replaceSubrange(0..<4, with: key.utf8.reversed())
@@ -115,13 +118,14 @@ private final class AppleSMCTemperatures {
 
         let length = info[Message.length].reversed().reduce(0) { ($0 << 8) | Int($1) }
         let type = String(decoding: info[Message.type].reversed(), as: UTF8.self)
-        guard (type == "flt " && length == 4) || (type == "sp78" && length == 2) else { return nil }
+        guard (type == "flt " && length == 4) || (type == "sp78" && length == 2)
+                || (type == "ui8 " && length == 1) else { return nil }
 
         request.replaceSubrange(Message.length, with: info[Message.length])
         request[Message.command] = Message.readBytes
         guard let response = exchange(request) else { return nil }
         let bytes = Array(response[Message.payload..<(Message.payload + length)])
-        return SMCTemperaturePayload.decode(type: type, bytes: bytes)
+        return (type, bytes)
     }
 
     private func exchange(_ request: [UInt8]) -> [UInt8]? {

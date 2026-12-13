@@ -8,6 +8,7 @@ final class DashboardModel: ObservableObject {
     @Published private var reading: DashboardReading?
 
     var medianCPUCelsius: Double? { reading?.session == session ? reading?.medianCPUCelsius : nil }
+    var comparison: ThermalComparison { reading?.comparison ?? ThermalComparison() }
     var memory: SystemMemoryUsage? { reading?.memory }
     var memoryChange: Double? { reading?.memoryChange }
     var highProcessorLoad: Double? {
@@ -72,18 +73,21 @@ private struct DashboardReading: Sendable {
     let memory: SystemMemoryUsage?
     let memoryChange: Double?
     let highProcessorLoad: Double?
+    let comparison: ThermalComparison
 }
 
 private actor DashboardSampler {
     private lazy var temperatureSensor = CPUTemperatureSensor()
     private var temperatureTrend = TemperatureTrend()
     private var trend = MemoryTrend()
+    private lazy var profile = ThermalProfile(hardwareKey: MacHardware.current.profileKey)
     private var processor = ProcessorLoad()
     private var session: UInt64?
 
     func sample(session: UInt64) -> DashboardReading? {
         guard !Task.isCancelled else { return nil }
         if self.session != session {
+            profile.resetContinuity()
             processor = ProcessorLoad()
             temperatureTrend = TemperatureTrend()
             self.session = session
@@ -93,11 +97,17 @@ private actor DashboardSampler {
         let memory = SystemMemoryUsage.current()
         let highProcessorLoad = processor.sampleSustainedLoad()
         guard !Task.isCancelled else { return nil }
+        let median = temperatureTrend.record(cpuCelsius)
+        let comparison = profile.record(
+            celsius: cpuCelsius == nil ? nil : median, load: processor.usage,
+            nominal: ProcessInfo.processInfo.thermalState == .nominal &&
+                !ProcessInfo.processInfo.arguments.contains("--simulate-thermal"),
+            now: ProcessInfo.processInfo.systemUptime)
         return DashboardReading(
             session: session,
-            medianCPUCelsius: temperatureTrend.record(cpuCelsius), memory: memory,
+            medianCPUCelsius: median, memory: memory,
             memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime, session: session),
-            highProcessorLoad: highProcessorLoad
+            highProcessorLoad: highProcessorLoad, comparison: comparison
         )
     }
 }

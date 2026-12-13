@@ -3,9 +3,9 @@ import XCTest
 
 final class TemperatureScaleTests: XCTestCase {
     func testCPUBadgeUsesTemperatureEvenWhenSystemPressureIsNominal() {
-        XCTAssertEqual(TemperatureScale.badge(for: 66.8), "חום בינוני")
-        XCTAssertEqual(TemperatureScale.badge(for: 105), "חום גבוה מאוד")
-        XCTAssertEqual(TemperatureScale.badge(for: nil), "אין קריאה זמינה")
+        XCTAssertEqual(TemperatureScale().badge(for: 66.8), "חום בינוני")
+        XCTAssertEqual(TemperatureScale().badge(for: 105), "חום גבוה מאוד")
+        XCTAssertEqual(TemperatureScale().badge(for: nil), "אין קריאה זמינה")
         XCTAssertEqual(ThermalLevel.nominal.title, "תקין")
         XCTAssertTrue(ThermalLevel.nominal.appleAdvice.contains("macOS"))
     }
@@ -29,26 +29,26 @@ final class TemperatureScaleTests: XCTestCase {
 
 extension TemperatureScaleTests {
     func testCurrentBandFollowsLiveReadingAcrossEveryBoundary() {
-        XCTAssertEqual(TemperatureScale.band(for: 4), .green)
-        XCTAssertEqual(TemperatureScale.band(for: 64.99), .green)
-        XCTAssertEqual(TemperatureScale.band(for: 65), .yellow)
-        XCTAssertEqual(TemperatureScale.band(for: 79.99), .yellow)
-        XCTAssertEqual(TemperatureScale.band(for: 80), .orange)
-        XCTAssertEqual(TemperatureScale.band(for: 104.99), .orange)
-        XCTAssertEqual(TemperatureScale.band(for: 105), .red)
-        XCTAssertEqual(TemperatureScale.band(for: 135), .red)
-        XCTAssertNil(TemperatureScale.band(for: nil))
-        XCTAssertNil(TemperatureScale.band(for: .nan))
-        XCTAssertNil(TemperatureScale.band(for: .infinity))
+        XCTAssertEqual(TemperatureScale().band(for: 4), .green)
+        XCTAssertEqual(TemperatureScale().band(for: 64.99), .green)
+        XCTAssertEqual(TemperatureScale().band(for: 65), .yellow)
+        XCTAssertEqual(TemperatureScale().band(for: 79.99), .yellow)
+        XCTAssertEqual(TemperatureScale().band(for: 80), .orange)
+        XCTAssertEqual(TemperatureScale().band(for: 104.99), .orange)
+        XCTAssertEqual(TemperatureScale().band(for: 105), .red)
+        XCTAssertEqual(TemperatureScale().band(for: 135), .red)
+        XCTAssertNil(TemperatureScale().band(for: nil))
+        XCTAssertNil(TemperatureScale().band(for: .nan))
+        XCTAssertNil(TemperatureScale().band(for: .infinity))
     }
 
     func testNextColorAdvancesAtEachVisualBoundary() {
-        XCTAssertEqual(TemperatureScale.nextBand(after: 57), .yellow)
-        XCTAssertEqual(TemperatureScale.nextBand(after: 64.99), .yellow)
-        XCTAssertEqual(TemperatureScale.nextBand(after: 65), .orange)
-        XCTAssertEqual(TemperatureScale.nextBand(after: 80), .red)
-        XCTAssertNil(TemperatureScale.nextBand(after: 105))
-        XCTAssertNil(TemperatureScale.nextBand(after: .infinity))
+        XCTAssertEqual(TemperatureScale().nextBand(after: 57), .yellow)
+        XCTAssertEqual(TemperatureScale().nextBand(after: 64.99), .yellow)
+        XCTAssertEqual(TemperatureScale().nextBand(after: 65), .orange)
+        XCTAssertEqual(TemperatureScale().nextBand(after: 80), .red)
+        XCTAssertNil(TemperatureScale().nextBand(after: 105))
+        XCTAssertNil(TemperatureScale().nextBand(after: .infinity))
     }
 
     func testReadoutDoesNotRoundAcrossColorBoundary() {

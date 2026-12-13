@@ -1,11 +1,13 @@
 import Darwin
 
 struct ProcessorLoad {
+    private(set) var usage: Double?
     private var previousCPUTicks: host_cpu_load_info?
     private var consecutiveHighSamples = 0
 
     mutating func sampleSustainedLoad() -> Double? {
-        guard let usage = sampleCPUUsage(), usage >= 0.8 else {
+        usage = sampleCPUUsage()
+        guard let usage, usage >= 0.8 else {
             consecutiveHighSamples = 0
             return nil
         }

@@ -130,6 +130,20 @@ struct MonitorSettings: View {
                 }
 
                 VStack(alignment: .leading, spacing: 7) {
+                    let hardware = MacHardware.current
+                    sectionHeading("התאמה למק הזה", symbol: "cpu")
+                    settingGroup {
+                        Text(verbatim: "\(hardware.chip) · \(hardware.model)")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
+                        Text("כשהחלונית פתוחה, האפליקציה לומדת את הטמפרטורה הרגילה בעומסים דומים. אחרי 30 דגימות לכל רמת עומס, טווחי הצבע יכולים להשתנות. ההתראות נקבעות תמיד לפי macOS.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 7) {
                     sectionHeading("המלצות Apple", symbol: "thermometer.medium")
                     Text("בחום גבוה כדאי לדחות פעולות כבדות. בחום קריטי צמצמו עומס מיד.")
                     Text("ל־MacBook מומלצים משטח יציב ומאוורר וטמפרטורת סביבה בין 10 ל־35 מעלות צלזיוס.")

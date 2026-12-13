@@ -1,4 +1,20 @@
-enum TemperatureScale {
+struct TemperatureScale: Sendable {
+    // Display-only calibration. Never move a warning to a hotter temperature.
+    private let shift: Double
+
+    init(reference: Double? = nil) {
+        shift = reference.map { min(0, max(-10, $0.rounded() - 50)) } ?? 0
+    }
+
+    func boundary(_ band: Band) -> Double {
+        switch band {
+        case .green: Self.minimum
+        case .yellow: 65 + shift
+        case .orange: 80 + shift
+        case .red: 105
+        }
+    }
+
     static let minimum = 10.0
     static let maximum = 130.0
 
@@ -14,18 +30,9 @@ enum TemperatureScale {
             case .red: "גבוה מאוד"
             }
         }
-
-        var lowerBound: Double {
-            switch self {
-            case .green: TemperatureScale.minimum
-            case .yellow: 65
-            case .orange: 80
-            case .red: 105
-            }
-        }
     }
 
-    static func badge(for celsius: Double?) -> String {
+    func badge(for celsius: Double?) -> String {
         guard let band = band(for: celsius) else { return "אין קריאה זמינה" }
         return "חום " + band.rangeTitle
     }
@@ -35,14 +42,14 @@ enum TemperatureScale {
         return min(1, max(0, (celsius - minimum) / (maximum - minimum)))
     }
 
-    static func band(for celsius: Double?) -> Band? {
+    func band(for celsius: Double?) -> Band? {
         guard let celsius, celsius.isFinite else { return nil }
-        return Band.allCases.last { celsius >= $0.lowerBound } ?? .green
+        return Band.allCases.last { celsius >= boundary($0) } ?? .green
     }
 
-    static func nextBand(after celsius: Double) -> Band? {
+    func nextBand(after celsius: Double) -> Band? {
         guard celsius.isFinite else { return nil }
-        return Band.allCases.dropFirst().first { celsius < $0.lowerBound }
+        return Band.allCases.dropFirst().first { celsius < boundary($0) }
     }
 
     static func displayedCelsius(_ celsius: Double) -> Double {
