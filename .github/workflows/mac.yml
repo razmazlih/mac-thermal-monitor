@@ -1,0 +1,63 @@
+name: Mac automatic updates
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency:
+      group: mac-stable
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: 1.6.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: swift test
+
+      - name: Build universal app
+        run: |
+          plist=Packaging/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $((1000 + GITHUB_RUN_NUMBER))" "$plist"
+          ./scripts/build-app.sh
+
+      - name: Sign update and prepare appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: ./scripts/package-update.sh
+
+      - name: Publish only the current main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded commit $GITHUB_SHA"
+            exit 0
+          fi
+          # Re-runs keep their original run number, even for the same commit.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+          if [[ "$latest" =~ ^v1\.6\.([0-9]+)$ ]] && (( BASH_REMATCH[1] >= GITHUB_RUN_NUMBER )); then
+            echo "Already published $latest or newer"
+            exit 0
+          fi
+          git log -1 --format=%B > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" dist/Mac-Thermal-Monitor-universal.zip dist/appcast.xml \
+            --target "$GITHUB_SHA" --latest --title "Mac Thermal Monitor $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

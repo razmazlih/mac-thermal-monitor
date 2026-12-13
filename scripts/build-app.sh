@@ -60,6 +60,11 @@ for architecture in "${architectures[@]}"; do
         exit 1
     fi
 done
+# Keep the signed Sparkle framework and its nested installer services intact.
+framework=(".build/$architecture/artifacts/"*/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework)
+mkdir -p "$app/Contents/Frameworks"
+ditto "${framework[0]}" "$app/Contents/Frameworks/Sparkle.framework"
+install_name_tool -add_rpath @executable_path/../Frameworks "$executable"
 codesign --force --sign - --identifier "$identifier" "$app"
 codesign --verify --strict --all-architectures "$app"
 

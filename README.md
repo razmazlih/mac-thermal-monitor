@@ -6,6 +6,12 @@
 
 [הורדה ל־Windows (מתקין x64)](https://github.com/razmazlih/mac-thermal-monitor/releases/download/windows-v1.0.1/ThermalMonitor-Windows-x64-Setup.exe) · [הוראות התקנה ל־Windows](#windows-install)
 
+## עדכונים אוטומטיים במק
+
+גרסאות עד 1.5.4 דורשות [הורדה חד־פעמית](https://github.com/razmazlih/mac-thermal-monitor/releases/latest/download/Mac-Thermal-Monitor-universal.zip) והחלפת האפליקציה בתיקיית היישומים. החל מ־1.6, כשהאפליקציה פועלת, Sparkle בודק ב־GitHub בערך כל ארבע שעות ומוריד עדכונים חתומים. ההתקנה עשויה להמתין לסגירת האפליקציה. בהגדרות ניתן לכבות את העדכונים האוטומטיים, לבדוק ידנית ולראות את הגרסה ואת [היסטוריית השיפורים](https://github.com/razmazlih/mac-thermal-monitor/releases). מדידות החום והזיכרון נשארות על המק. בדיקת עדכון דורשת חיבור לרשת.
+
+כל דחיפה ל־main מפעילה את [תהליך ההפצה למק](.github/workflows/mac.yml). אחרי בדיקות ובנייה אוניברסלית, [סקריפט האריזה](scripts/package-update.sh) חותם על הארכיון ועל appcast.xml במפתח Ed25519 ייעודי מסוד Actions בשם `SPARKLE_PRIVATE_KEY`. [בדיקת החתימה](scripts/verify-update.swift) משתמשת במפתח הציבורי שבאפליקציה. יש לשמור את המפתח הפרטי מחוץ לריפו ולשמור על תאימות למפתח בגרסאות שכבר הותקנו. חתימת העדכון נפרדת מאישור Apple. כתובת העדכונים מסתמכת על כך שרק גרסת מק מסומנת Latest. גרסת Windows מופצת בנפרד.
+
 ## התקנה ופתיחה ראשונה
 
 1. לחצו על **הורדה למק**.

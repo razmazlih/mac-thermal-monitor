@@ -28,5 +28,17 @@
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>SUFeedURL</key>
+    <string>https://github.com/razmazlih/mac-thermal-monitor/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>UKdSHHtkqLPsAXUEwKSqzR+1ztMNakrLh0CBJ+GzUPE=</string>
+    <key>SURequireSignedFeed</key>
+    <true/>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUAutomaticallyUpdate</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>14400</integer>
 </dict>
 </plist>

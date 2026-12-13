@@ -13,7 +13,7 @@ final class SettingsWindowPresenter {
             let content = MonitorSettings(thermal: thermal)
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "he_IL"))
-            let initialSize = NSSize(width: 480, height: 360)
+            let initialSize = NSSize(width: 480, height: 520)
             let window = NSWindow(
                 contentRect: NSRect(origin: .zero, size: initialSize),
                 styleMask: [.titled, .closable, .resizable],
@@ -42,7 +42,9 @@ final class SettingsWindowPresenter {
     }
 }
 
+@MainActor
 struct MonitorSettings: View {
+    @ObservedObject private var updates = AppUpdates.shared
     @ObservedObject var thermal: ThermalMonitor
 
     var body: some View {
@@ -100,6 +102,31 @@ struct MonitorSettings: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                }
+
+                VStack(alignment: .leading, spacing: 7) {
+                    sectionHeading("עדכוני תוכנה", symbol: "arrow.triangle.2.circlepath")
+                    settingGroup {
+                        settingRow("עדכונים אוטומטיים") {
+                            Toggle("עדכונים אוטומטיים", isOn: $updates.automatic)
+                                .toggleStyle(.switch)
+                                .disabled(!updates.available)
+                                .accessibilityIdentifier("automaticUpdates")
+                        }
+                        Divider()
+                        HStack {
+                            Text("גרסה " + updates.version)
+                            Spacer()
+                            Button("בדוק עדכונים עכשיו") { updates.check() }
+                                .disabled(!updates.canCheck)
+                                .accessibilityIdentifier("checkForUpdates")
+                        }
+                        Link("היסטוריית שיפורים", destination: AppUpdates.history)
+                    }
+                    Text("בדיקת עדכונים ב־GitHub בערך כל ארבע שעות. ההתקנה עשויה להמתין לסגירת האפליקציה.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 VStack(alignment: .leading, spacing: 7) {
