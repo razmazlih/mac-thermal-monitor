@@ -25,7 +25,10 @@ final class DashboardModel: ObservableObject {
 
     func setMenuOpen(_ isOpen: Bool) {
         guard self.isOpen != isOpen else { return }
-        if isOpen { session &+= 1 }
+        if isOpen {
+            session &+= 1
+            reading = nil
+        }
         self.isOpen = isOpen
         guard isOpen else {
             samplingTask?.cancel()
@@ -93,7 +96,7 @@ private actor DashboardSampler {
         return DashboardReading(
             session: session,
             medianCPUCelsius: temperatureTrend.record(cpuCelsius), memory: memory,
-            memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime),
+            memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime, session: session),
             highProcessorLoad: highProcessorLoad
         )
     }

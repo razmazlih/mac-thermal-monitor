@@ -26,6 +26,16 @@ final class MemoryTrendTests: XCTestCase {
         XCTAssertNil(trend.record(sample(gigabytes: 9), at: 24))
     }
 
+    func testQuickReopenStartsANewMemoryBaseline() {
+        var trend = MemoryTrend()
+        for second in stride(from: 0, to: 24, by: 2) {
+            let reopened = second >= 12
+            XCTAssertNil(trend.record(sample(gigabytes: reopened ? 10 : 8),
+                                      at: Double(second), session: reopened ? 2 : 1))
+        }
+        XCTAssertEqual(trend.record(sample(gigabytes: 8), at: 24, session: 2), -2)
+    }
+
     private func sample(gigabytes: UInt32) -> SystemMemoryUsage {
         var pages = vm_statistics64_data_t()
         pages.internal_page_count = gigabytes * 65_536

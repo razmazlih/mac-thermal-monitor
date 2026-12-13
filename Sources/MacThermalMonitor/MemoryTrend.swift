@@ -6,13 +6,15 @@ struct MemoryTrend {
         let usedBytes: UInt64
     }
 
+    private var lastSession: UInt64?
     private var readings: [Reading] = []
 
-    mutating func record(_ memory: SystemMemoryUsage?, at uptime: TimeInterval) -> Double? {
+    mutating func record(_ memory: SystemMemoryUsage?, at uptime: TimeInterval, session: UInt64 = 0) -> Double? {
         let gap = readings.last.map { uptime - $0.uptime }
-        if gap.map({ $0 < 0 || $0 > 6 }) == true || memory == nil {
+        if lastSession != session || gap.map({ $0 < 0 || $0 > 6 }) == true || memory == nil {
             readings.removeAll()
         }
+        lastSession = session
         guard let memory else { return nil }
 
         readings.removeAll { uptime - $0.uptime > 60 }
