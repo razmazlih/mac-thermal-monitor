@@ -229,7 +229,7 @@ private enum ThermalDial {
 
     static func point(_ angle: Double, radius: CGFloat, center: CGPoint) -> CGPoint {
         let radians = angle * .pi / 180
-        return CGPoint(x: center.x + cos(radians) * radius, y: center.y + sin(radians) * radius)
+        return CGPoint(x: center.x + CGFloat(Darwin.cos(radians)) * radius, y: center.y + CGFloat(Darwin.sin(radians)) * radius)
     }
 }
 

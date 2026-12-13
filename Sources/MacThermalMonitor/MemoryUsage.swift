@@ -34,10 +34,10 @@ struct SystemMemoryUsage: Equatable {
         let wordSize = MemoryLayout<integer_t>.size
         // The required fields predate swapped_count. Request VM statistics revision 1
         // so older macOS versions can return the same counters as newer SDKs.
-        guard let revisionSize = MemoryLayout<vm_statistics64_data_t>.offset(of: \.swapped_count) else {
+        guard let lastOffset = MemoryLayout<vm_statistics64_data_t>.offset(of: \.total_uncompressed_pages_in_compressor) else {
             return nil
         }
-        let requestedCount = revisionSize / wordSize
+        let requestedCount = (lastOffset + MemoryLayout<UInt64>.size) / wordSize
         var count = mach_msg_type_number_t(requestedCount)
         let result = withUnsafeMutablePointer(to: &pages) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: requestedCount) { output in

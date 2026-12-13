@@ -11,7 +11,7 @@ final class MemoryUsageTests: XCTestCase {
         pages.compressor_page_count = 15
         pages.external_page_count = 25
         pages.total_uncompressed_pages_in_compressor = 180
-        pages.swapped_count = 100
+        pages.swapouts = 100
 
         for pageSize: UInt64 in [4_096, 16_384] {
             let usage = try XCTUnwrap(SystemMemoryUsage(pages: pages, pageSize: pageSize, totalBytes: 100 * pageSize))
