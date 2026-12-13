@@ -7,50 +7,46 @@ struct ThermalAdvice: View {
     private let guide = URL(string: "https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/RespondToThermalStateChanges.html")!
 
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: level.isHot ? "thermometer.high" : "leaf")
-                .font(.system(size: 12, weight: .medium))
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Link(destination: guide) {
+                    Image(systemName: level == .nominal ? "checkmark.shield" : level.symbolName)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(tint)
+                }
+                .help("למדריך של Apple")
+                .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
+                Text("מצב המערכת")
+                    .font(.system(size: 13, weight: .bold))
+                Spacer()
+                HStack(spacing: 5) {
+                    Circle().frame(width: 6, height: 6)
+                    Text(level.title).font(.system(size: 12, weight: .bold))
+                }
                 .foregroundStyle(tint)
-                .padding(.top, 2)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("לפי הנחיות Apple")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(tint)
-                Text(level.appleAdvice)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .id(level)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("currentThermalAdvice")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
+                .accessibilityIdentifier("thermalState")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Link(destination: guide) {
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .padding(3)
-            }
-            .help("למדריך של Apple")
-            .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
+            Text(level.appleAdvice)
+                .font(.system(size: 11, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("currentThermalAdvice")
         }
-        .padding(9)
-        .frame(height: 59, alignment: .topLeading)
-        .background(tint.opacity(0.048), in: RoundedRectangle(cornerRadius: 9))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(tint.opacity(0.075), in: RoundedRectangle(cornerRadius: 11))
     }
 }
 
 extension ThermalLevel {
     var appleAdvice: String {
         switch self {
-        case .nominal: "אפשר להמשיך לעבוד כרגיל."
-        case .fair: "אם אפשר, הפחיתו עומס מעבד כדי למנוע התחממות נוספת."
-        case .serious: "דחו משימות כבדות והפחיתו עומס על המעבד והגרפיקה."
-        case .critical: "עצרו עכשיו משימות לא חיוניות ותנו למק להתקרר."
-        case .unknown: "המצב התרמי אינו זמין כרגע."
+        case .nominal: "לפי macOS אפשר להמשיך לעבוד כרגיל."
+        case .fair: "לפי macOS כדאי להפחית מעט את עומס המעבד."
+        case .serious: "macOS מדווחת על עומס תרמי גבוה. דחו משימות כבדות."
+        case .critical: "עצרו מיד משימות לא חיוניות ותנו למק להתקרר."
+        case .unknown: "אין כרגע דיווח על עומס תרמי מ־macOS."
         }
     }
 }

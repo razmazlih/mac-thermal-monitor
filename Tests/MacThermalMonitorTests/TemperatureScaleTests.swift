@@ -2,6 +2,14 @@ import XCTest
 @testable import MacThermalMonitor
 
 final class TemperatureScaleTests: XCTestCase {
+    func testCPUBadgeUsesTemperatureEvenWhenSystemPressureIsNominal() {
+        XCTAssertEqual(TemperatureScale.badge(for: 66.8), "חום בינוני")
+        XCTAssertEqual(TemperatureScale.badge(for: 105), "חום גבוה מאוד")
+        XCTAssertEqual(TemperatureScale.badge(for: nil), "אין קריאה זמינה")
+        XCTAssertEqual(ThermalLevel.nominal.title, "תקין")
+        XCTAssertTrue(ThermalLevel.nominal.appleAdvice.contains("macOS"))
+    }
+
     func testPositionsFollowTemperatureWithinTheSameThermalState() throws {
         let first = try XCTUnwrap(TemperatureScale.fraction(for: 61))
         let second = try XCTUnwrap(TemperatureScale.fraction(for: 62))

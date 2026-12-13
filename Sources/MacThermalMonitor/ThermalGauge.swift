@@ -19,21 +19,9 @@ struct ThermalGauge: View {
                     .help("הצבעים מלווים את סולם המעלות. macOS קובעת את דרגת העומס התרמי בנפרד.")
                     .accessibilityHidden(true)
                 readout
-                    .padding(.top, 60)
+                    .padding(.top, 54)
             }
             .frame(maxWidth: .infinity)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(cpuBand == nil ? "טמפרטורת המעבד לא זמינה" : "טווח טמפרטורת המעבד")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.muted)
-                HStack(spacing: 4) {
-                    ForEach(TemperatureScale.Band.allCases, id: \.self) { band in
-                        bandIndicator(band)
-                    }
-                }
-            }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: cpuBand)
 
             ThermalAdvice(level: level, tint: palette.thermal(level))
         }
@@ -46,12 +34,12 @@ struct ThermalGauge: View {
         return ZStack {
             ThermalSweep(angle: ThermalDial.end)
                 .stroke(dialColors, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .opacity(0.65)
+                .opacity(0.86)
 
             if let angle {
                 ThermalSweep(angle: angle)
                     .stroke(dialColors, style: StrokeStyle(lineWidth: 11, lineCap: .round))
-                    .opacity(0.24)
+                    .opacity(0.12)
                     .blur(radius: 5)
                 ThermalSweep(angle: angle)
                     .stroke(dialColors, style: StrokeStyle(lineWidth: 7, lineCap: .round))
@@ -77,7 +65,7 @@ struct ThermalGauge: View {
             let upper = index + 1 < bands.count ? bands[index + 1].lowerBound : TemperatureScale.maximum
             let start = TemperatureScale.fraction(for: upper) ?? 1
             let end = TemperatureScale.fraction(for: band.lowerBound) ?? 0
-            let color = palette.thermal(band.tint)
+            let color = palette.arc(band)
             return [.init(color: color, location: 1 - start), .init(color: color, location: 1 - end)]
         }
     }
@@ -93,8 +81,8 @@ struct ThermalGauge: View {
                 .stroke(palette.rule.opacity(0.34 - 0.22 * pulse), lineWidth: 1)
         }
         .opacity(reduceMotion || level.isHot ? 0 : 1)
-        ThermalMarker(angle: angle, diameter: 11).fill(palette.ink)
-        ThermalMarker(angle: angle, diameter: 6).fill(palette.surfaceTop)
+        ThermalMarker(angle: angle, diameter: 12).fill(cpuBand.map { palette.thermal($0.tint) } ?? palette.muted)
+        ThermalMarker(angle: angle, diameter: 7).fill(palette.surfaceTop)
     }
 
     private var readout: some View {
@@ -106,14 +94,18 @@ struct ThermalGauge: View {
                 .accessibilityValue(accessibleValue(medianCelsius))
                 .accessibilityIdentifier("cpuTemperature")
 
-            Text("מצב macOS · \(level.title)")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(palette.thermal(level))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(palette.thermal(level).opacity(0.11), in: Capsule())
-                .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
-                .accessibilityIdentifier("thermalState")
+            let tint = cpuBand.map { palette.thermal($0.tint) } ?? palette.muted
+            HStack(spacing: 5) {
+                if cpuBand != nil { Circle().frame(width: 6, height: 6) }
+                Text(TemperatureScale.badge(for: medianCelsius))
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .foregroundStyle(tint)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 4)
+            .background((cpuBand.map { palette.arc($0) } ?? tint).opacity(0.17), in: Capsule())
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("cpuTemperatureBand")
 
             colorDistance
                 .frame(height: 12)
@@ -142,7 +134,7 @@ struct ThermalGauge: View {
             .environment(\.layoutDirection, .leftToRight)
         } else {
             Text("—")
-                .font(.system(size: 36, weight: .semibold, design: .rounded))
+                .font(.system(size: 38, weight: .semibold, design: .rounded))
                 .foregroundStyle(palette.muted)
         }
     }
@@ -161,18 +153,14 @@ struct ThermalGauge: View {
         if let celsius = medianCelsius, let next = TemperatureScale.nextBand(after: celsius) {
             let remaining = next.lowerBound - TemperatureScale.displayedCelsius(celsius)
             let degrees = remaining.formatted(.number.precision(.fractionLength(0...1)))
-            HStack(spacing: 4) {
-                Circle().fill(palette.thermal(next.tint)).frame(width: 4, height: 4)
-                Text("עוד \u{2066}\(degrees)°\u{2069} ל\(next.title) בסולם הטמפרטורה")
-                    .font(.system(size: 10, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.muted)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("עוד \(degrees) מעלות לצבע \(next.title) בסולם הטמפרטורה")
-            .accessibilityIdentifier("temperatureColorDistance")
+            Text("עוד \u{2066}\(degrees)°\u{2069} לטווח ה\(next.rangeTitle)")
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(palette.muted)
+                .accessibilityLabel("עוד \(degrees) מעלות לטווח ה\(next.rangeTitle)")
+                .accessibilityIdentifier("temperatureColorDistance")
         } else if medianCelsius != nil {
-            Text("אזור אדום בסולם הטמפרטורה")
+            Text("הטווח העליון בסולם")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(palette.muted)
                 .accessibilityIdentifier("temperatureColorDistance")
@@ -181,33 +169,8 @@ struct ThermalGauge: View {
 
     private func digits(_ value: Double) -> Text {
         Text(value.formatted(.number.precision(.fractionLength(0...1))))
-            .font(.system(size: 36, weight: .semibold, design: .rounded))
+            .font(.system(size: 38, weight: .semibold, design: .rounded))
             .monospacedDigit()
-    }
-
-    private func bandIndicator(_ band: TemperatureScale.Band) -> some View {
-        let isCurrent = band == cpuBand
-        let tint = palette.thermal(band.tint)
-        return VStack(spacing: 5) {
-            Capsule()
-                .fill(tint.opacity(isCurrent ? 1 : 0.5))
-                .frame(width: isCurrent ? 17 : 8, height: 3)
-            Text(band.rangeTitle)
-                .font(.system(size: 10, weight: isCurrent ? .bold : .medium))
-                .foregroundStyle(isCurrent ? tint : palette.muted)
-                .lineLimit(1)
-        }
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
-        .background(tint.opacity(isCurrent ? 0.10 : 0.027), in: RoundedRectangle(cornerRadius: 7))
-        .overlay {
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(tint.opacity(isCurrent ? 0.27 : 0.07))
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(band.rangeTitle)
-        .accessibilityAddTraits(isCurrent ? [.isStaticText, .isSelected] : .isStaticText)
-        .accessibilityIdentifier("cpuTemperatureBand.\(band)")
     }
 }
 
@@ -240,24 +203,6 @@ private extension TemperatureScale.Band {
         case .yellow: .fair
         case .orange: .serious
         case .red: .critical
-        }
-    }
-
-    var rangeTitle: String {
-        switch self {
-        case .green: "נמוך"
-        case .yellow: "בינוני"
-        case .orange: "גבוה"
-        case .red: "גבוה מאוד"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .green: "ירוק"
-        case .yellow: "צהוב"
-        case .orange: "כתום"
-        case .red: "אדום"
         }
     }
 }

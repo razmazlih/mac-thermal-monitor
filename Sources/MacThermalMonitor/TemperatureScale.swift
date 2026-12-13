@@ -6,6 +6,15 @@ enum TemperatureScale {
     enum Band: CaseIterable {
         case green, yellow, orange, red
 
+        var rangeTitle: String {
+            switch self {
+            case .green: "נמוך"
+            case .yellow: "בינוני"
+            case .orange: "גבוה"
+            case .red: "גבוה מאוד"
+            }
+        }
+
         var lowerBound: Double {
             switch self {
             case .green: TemperatureScale.minimum
@@ -14,6 +23,11 @@ enum TemperatureScale {
             case .red: 105
             }
         }
+    }
+
+    static func badge(for celsius: Double?) -> String {
+        guard let band = band(for: celsius) else { return "אין קריאה זמינה" }
+        return "חום " + band.rangeTitle
     }
 
     static func fraction(for celsius: Double) -> Double? {

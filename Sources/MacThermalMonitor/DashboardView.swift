@@ -15,7 +15,7 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             card {
-                metricTitle("חום המחשב", icon: "thermometer.medium")
+                metricTitle("טמפרטורת המעבד", icon: "thermometer.medium")
                 ThermalGauge(level: thermal.level, medianCelsius: model.medianCPUCelsius,
                              isOpen: model.isOpen, palette: palette)
             }
