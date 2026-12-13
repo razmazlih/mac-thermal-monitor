@@ -25,7 +25,12 @@ private struct ModernMonitorApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MonitorDashboard(model: model) { settingsWindow.show(thermal: model.thermal) }
+            MonitorDashboard(model: model) {
+                let dashboardWindow = NSApp.keyWindow
+                if settingsWindow.show(thermal: model.thermal) {
+                    dashboardWindow?.orderOut(nil)
+                }
+            }
                 .background(MenuVisibility(onChange: model.setMenuOpen))
         } label: {
             ThermalStatusIcon(thermal: model.thermal)

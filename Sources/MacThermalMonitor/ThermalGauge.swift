@@ -25,34 +25,26 @@ struct ThermalGauge: View {
             }
             .frame(maxWidth: .infinity)
 
-            if medianCelsius != nil {
-                Text(comparison.caption)
-                    .font(.system(size: 11, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(comparison.sustained ? palette.thermal(.serious) : palette.muted)
-                    .accessibilityIdentifier("thermalComparison")
-            }
+            // Keep the popover height steady while its first reading arrives.
+            Text(comparison.caption)
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .foregroundStyle(comparison.sustained ? palette.thermal(.serious) : palette.muted)
+                .opacity(medianCelsius == nil ? 0 : 1)
+                .accessibilityHidden(medianCelsius == nil)
+                .accessibilityIdentifier("thermalComparison")
             ThermalAdvice(level: level, tint: palette.thermal(level))
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: level)
     }
 
     private var dial: some View {
         let angle = medianCelsius.flatMap { TemperatureScale.fraction(for: $0) }.map(ThermalDial.angle(at:))
 
         return ZStack {
-            ThermalSweep(angle: ThermalDial.end)
+            ThermalSweep()
                 .stroke(dialColors, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .opacity(0.86)
-
-            if let angle {
-                ThermalSweep(angle: angle)
-                    .stroke(dialColors, style: StrokeStyle(lineWidth: 11, lineCap: .round))
-                    .opacity(0.12)
-                    .blur(radius: 5)
-                ThermalSweep(angle: angle)
-                    .stroke(dialColors, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-            }
             ThermalTicks(scale: scale, palette: palette)
             if let angle { marker(angle: angle) }
         }
@@ -81,17 +73,9 @@ struct ThermalGauge: View {
 
     @ViewBuilder
     private func marker(angle: Double) -> some View {
-        let pulseTime = 3.2
-        let pulseEnabled = isOpen && !reduceMotion && !level.isHot
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !pulseEnabled)) { timeline in
-            let cycle = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: pulseTime)
-            let pulse = (1 - cos(cycle / pulseTime * 2 * .pi)) / 2
-            ThermalMarker(angle: angle, diameter: 13 + pulse * 7)
-                .stroke(palette.rule.opacity(0.34 - 0.22 * pulse), lineWidth: 1)
-        }
-        .opacity(reduceMotion || level.isHot ? 0 : 1)
-        ThermalMarker(angle: angle, diameter: 12).fill(cpuBand.map { palette.thermal($0.tint) } ?? palette.muted)
-        ThermalMarker(angle: angle, diameter: 7).fill(palette.surfaceTop)
+        ThermalMarker(angle: angle, diameter: 13)
+            .fill(cpuBand.map { palette.thermal($0.tint) } ?? palette.muted)
+        ThermalMarker(angle: angle, diameter: 9).stroke(palette.surfaceTop, lineWidth: 2)
     }
 
     private var readout: some View {
@@ -259,18 +243,10 @@ private struct ThermalTicks: View {
 }
 
 private struct ThermalSweep: Shape {
-    var angle: Double
-
-    var animatableData: Double {
-        get { angle }
-        set { angle = newValue }
-    }
-
     func path(in rect: CGRect) -> Path {
-        guard angle < ThermalDial.start else { return Path() }
         var arc = Path()
         arc.addArc(center: ThermalDial.center(of: rect), radius: ThermalDial.radius, startAngle: .degrees(ThermalDial.start),
-                   endAngle: .degrees(angle), clockwise: true)
+                   endAngle: .degrees(ThermalDial.end), clockwise: true)
         return arc
     }
 }

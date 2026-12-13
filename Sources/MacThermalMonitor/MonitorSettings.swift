@@ -5,7 +5,7 @@ import SwiftUI
 final class SettingsWindowPresenter {
     private var controller: NSWindowController?
 
-    func show(thermal: ThermalMonitor) {
+    func show(thermal: ThermalMonitor) -> Bool {
         thermal.refreshLoginStatus()
         thermal.refreshNotificationStatus()
 
@@ -33,13 +33,15 @@ final class SettingsWindowPresenter {
             window.center()
             controller = NSWindowController(window: window)
         }
+        guard let controller, let window = controller.window else { return false }
         if #available(macOS 14, *) {
             NSApp.activate()
         } else {
             NSApp.activate(ignoringOtherApps: true)
         }
-        controller?.showWindow(nil)
-        controller?.window?.makeKeyAndOrderFront(nil)
+        controller.showWindow(nil)
+        window.makeKeyAndOrderFront(nil)
+        return window.isVisible
     }
 }
 

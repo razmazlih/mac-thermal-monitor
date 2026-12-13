@@ -31,8 +31,9 @@ final class MontereyMenuController: NSObject, NSApplicationDelegate, NSPopoverDe
 
         let dashboard = MonitorDashboard(model: model) { [weak self] in
             guard let self else { return }
-            popover.performClose(nil)
-            settingsWindow.show(thermal: model.thermal)
+            if settingsWindow.show(thermal: model.thermal) {
+                popover.performClose(nil)
+            }
         }
         popover.delegate = self
         popover.behavior = .transient
