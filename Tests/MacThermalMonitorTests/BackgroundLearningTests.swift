@@ -48,14 +48,19 @@ final class BackgroundLearningTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         var profile = ThermalProfile(hardwareKey: "fixture", defaults: defaults)
+        let end = Date()
         for index in 0..<30 {
-            profile.recordBackground(celsius: 46, load: 0.1, now: Double(index * 300))
+            profile.learn(temperature: 46, load: 0.1, gpu: 0.03,
+                          date: end.addingTimeInterval(Double(index - 30) * 300),
+                          background: true, intervalLoad: 0.1)
         }
-        let high = profile.record(celsius: 71, load: 0.95, nominal: true, now: 8702)
+        let high = profile.compare(celsius: 71, load: 0.95, now: 8702)
         XCTAssertEqual(high.load, 95)
         XCTAssertNil(high.reference)
         XCTAssertEqual(high.samples, 0)
         var restored = ThermalProfile(hardwareKey: "fixture", defaults: defaults)
-        XCTAssertEqual(restored.record(celsius: 46, load: 0.1, nominal: true, now: 9000).reference, 46)
+        let rest = restored.compare(celsius: 46, load: 0.1, now: 9000)
+        XCTAssertNil(rest.reference)
+        XCTAssertGreaterThan(rest.samples, 0)
     }
 }

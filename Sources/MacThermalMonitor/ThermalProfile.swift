@@ -6,6 +6,8 @@ struct ThermalComparison: Sendable {
     var reference: Double?
     var sustained = false
     var samples = 0
+    var progress = 0
+    var inconsistent = false
     var load: Int?
 
     var caption: String {
@@ -14,34 +16,28 @@ struct ThermalComparison: Sendable {
         if let reference {
             return "עומס \(load)% · בדרך כלל \(Int(reference.rounded()))° בעומס דומה"
         }
-        return "עומס \(load)% · לומד את המק · \(samples)/\(ThermalProfile.minimumSamples)"
+        if inconsistent { return "עומס \(load)% · ממתין למדידות עקביות" }
+        return "עומס \(load)% · איסוף דגימות · \(progress)%"
     }
 }
 
 struct ThermalProfile {
-    static let minimumSamples = 30
     private let key: String
     private let defaults: UserDefaults
-    private var history: [[Double]]
+    private var history: [[ThermalSample]]
+    private var window = LearningWindow()
     private var recentLoads: [Double] = []
-    private var lastSaved: TimeInterval?
     private var lastSample: TimeInterval?
     private var warmSince: TimeInterval?
     private var previousBucket: Int?
 
-    init(hardwareKey: String, defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        key = "thermalHistory.v1." + hardwareKey
-        let stored = defaults.array(forKey: key) as? [[Double]]
-        if let stored, stored.count == 3 {
-            history = stored.map { Array($0.filter(Self.valid).suffix(180)) }
-        } else {
-            history = [[], [], []]
-        }
-    }
+    // v1 lacked timestamps and quality evidence. Keep it untouched and untrusted.
+    static func storageKey(_ hardware: String) -> String { "thermalHistory.v2." + hardware }
 
-    private static func valid(_ value: Double) -> Bool {
-        (TemperatureScale.minimum...TemperatureScale.maximum).contains(value)
+    init(hardwareKey: String, defaults: UserDefaults = .standard, date: Date = Date()) {
+        self.defaults = defaults
+        key = Self.storageKey(hardwareKey)
+        history = ThermalSample.load(key: key, defaults: defaults, now: date)
     }
 
     mutating func resetContinuity() {
@@ -49,17 +45,52 @@ struct ThermalProfile {
         warmSince = nil
         previousBucket = nil
         lastSample = nil
+        window.reset()
     }
 
-    // Share history and the write limit, never a foreground trend or alert duration.
-    mutating func recordBackground(celsius: Double, load: Double, now: TimeInterval) {
-        resetContinuity()
-        _ = record(celsius: celsius, load: load, nominal: true, now: now)
-        resetContinuity()
+    mutating func pauseLearning() { window.reset() }
+
+    mutating func checkContinuity(temperature: Double, load: Double, date: Date) {
+        window.checkContinuity(temperature: temperature, load: load, date: date)
     }
 
-    mutating func record(celsius: Double?, load: Double?, nominal: Bool, now: TimeInterval) -> ThermalComparison {
-        guard let celsius, Self.valid(celsius), let load, (0...1).contains(load) else {
+    mutating func learn(temperature: Double, load: Double, gpu: Double?, date: Date,
+                        background: Bool = false, intervalLoad: Double? = nil) {
+        guard let sample = window.observe(temperature: temperature, load: load, gpu: gpu,
+                                          date: date, intervalLoad: intervalLoad, background: background)
+        else { return }
+        let bucket = LearningWindow.bucket(load)
+        var entries = history[bucket].filter { $0.isRecent(date) }
+        // Avoid letting a single sustained workload dominate the baseline.
+        let hour = Int(date.timeIntervalSince1970 / 3600)
+        guard entries.filter({ Int($0.date.timeIntervalSince1970 / 3600) == hour }).count < 5,
+              date.timeIntervalSince(entries.last?.date ?? .distantPast) >= 60 else { return }
+
+        if entries.count >= 9 {
+            let sorted = entries.map(\.temperature).sorted()
+            guard !Self.elevated(temperature, comparedWith: sorted) else { return }
+        }
+        entries.append(sample)
+        if entries.count >= 9 {
+            // Robust two-sided rejection, including outliers from initial warm-up.
+            let values = entries.map(\.temperature).sorted()
+            let median = values[values.count / 2]
+            let deviations = values.map { abs($0 - median) }.sorted()
+            let limit = max(6, min(12, 4 * deviations[values.count / 2]))
+            entries.removeAll { abs($0.temperature - median) > limit }
+        }
+        guard entries.last?.date == date else { return }
+        history[bucket] = Array(entries.suffix(180))
+        if let data = try? JSONEncoder().encode(history) { defaults.set(data, forKey: key) }
+    }
+
+    private static func elevated(_ value: Double, comparedWith sorted: [Double]) -> Bool {
+        value >= max(sorted[sorted.count / 2] + 10, sorted[sorted.count * 9 / 10] + 5)
+    }
+
+    mutating func compare(celsius: Double?, load: Double?, now: TimeInterval,
+                          date: Date = Date()) -> ThermalComparison {
+        guard let celsius, (10...130).contains(celsius), let load, (0...1).contains(load) else {
             resetContinuity()
             return ThermalComparison()
         }
@@ -68,30 +99,24 @@ struct ThermalProfile {
         recentLoads.append(load)
         if recentLoads.count > 5 { recentLoads.removeFirst() }
         let average = recentLoads.reduce(0, +) / Double(recentLoads.count)
-        let bucket = average < 0.25 ? 0 : average < 0.65 ? 1 : 2
+        let bucket = LearningWindow.bucket(average)
         if previousBucket != bucket { warmSince = nil }
         previousBucket = bucket
-        var result = ThermalComparison(load: Int((average * 100).rounded()))
-        let sorted = history[bucket].sorted()
-        if sorted.count >= Self.minimumSamples {
-            let median = sorted[sorted.count / 2]
-            result.reference = median
-            result.scale = TemperatureScale(reference: median)
-            // Exclude sustained outliers from their own baseline.
-            if celsius >= max(median + 10, sorted[sorted.count * 9 / 10] + 5) {
-                if warmSince == nil { warmSince = now }
-                result.sustained = now - (warmSince ?? now) >= 30
-            } else {
-                warmSince = nil
-            }
+        let samples = history[bucket].filter { $0.isRecent(date) }
+        let row = LearningRow(index: bucket, samples: samples)
+        var result = ThermalComparison(samples: row.count, progress: row.progress, inconsistent: !row.consistent,
+                                       load: Int((average * 100).rounded()))
+        guard row.ready else { warmSince = nil; return result }
+        let sorted = samples.map(\.temperature).sorted()
+        let median = sorted[sorted.count / 2]
+        result.reference = median
+        result.scale = TemperatureScale(reference: median)
+        if Self.elevated(celsius, comparedWith: sorted) {
+            if warmSince == nil { warmSince = now }
+            result.sustained = now - (warmSince ?? now) >= 30
+        } else {
+            warmSince = nil
         }
-        if nominal, warmSince == nil, now - (lastSaved ?? -.infinity) >= 10 {
-            history[bucket].append(celsius)
-            if history[bucket].count > 180 { history[bucket].removeFirst() }
-            defaults.set(history, forKey: key)
-            lastSaved = now
-        }
-        result.samples = min(history[bucket].count, Self.minimumSamples)
         return result
     }
 }

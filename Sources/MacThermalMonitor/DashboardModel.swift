@@ -101,17 +101,32 @@ private actor DashboardSampler {
     private var processor = ProcessorLoad()
     private var session: UInt64?
 
+    private var intervalProcessor = ProcessorLoad()
+    private var lastLearningCheck: TimeInterval?
+    private var lastBackgroundUptime: TimeInterval?
+
     func learnInBackground() async {
         guard let load = await BackgroundLearning.measureLoad(),
               !Task.isCancelled, let temperature = temperatureSensor.sampleCelsius(),
-              !Task.isCancelled else { return }
-        profile.recordBackground(celsius: temperature, load: load, now: ProcessInfo.processInfo.systemUptime)
+              !Task.isCancelled else {
+            if !Task.isCancelled { profile.resetContinuity() }
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let interval = intervalProcessor.sampleCPUUsage()
+        let elapsed = now - (lastBackgroundUptime ?? now)
+        lastBackgroundUptime = now
+        profile.learn(temperature: temperature, load: load, gpu: GPUUsage.current(),
+                      date: Date(), background: true,
+                      intervalLoad: (240...390).contains(elapsed) ? interval : nil)
     }
 
     func sample(session: UInt64) -> DashboardReading? {
         guard !Task.isCancelled else { return nil }
         if self.session != session {
             profile.resetContinuity()
+            lastLearningCheck = nil
+            lastBackgroundUptime = nil
             processor = ProcessorLoad()
             temperatureTrend = TemperatureTrend()
             self.session = session
@@ -122,11 +137,22 @@ private actor DashboardSampler {
         let highProcessorLoad = processor.sampleSustainedLoad()
         guard !Task.isCancelled else { return nil }
         let median = temperatureTrend.record(cpuCelsius)
-        let comparison = profile.record(
-            celsius: cpuCelsius == nil ? nil : median, load: processor.usage,
-            nominal: ProcessInfo.processInfo.thermalState == .nominal &&
-                !ProcessInfo.processInfo.arguments.contains("--simulate-thermal"),
-            now: ProcessInfo.processInfo.systemUptime)
+        let now = ProcessInfo.processInfo.systemUptime
+        let comparison = profile.compare(celsius: cpuCelsius == nil ? nil : median,
+                                         load: processor.usage, now: now)
+        if let cpuCelsius, let load = processor.usage {
+            profile.checkContinuity(temperature: cpuCelsius, load: load, date: Date())
+        }
+        if now - (lastLearningCheck ?? -.infinity) >= 10 {
+            lastLearningCheck = now
+            if let cpuCelsius, let load = processor.usage,
+               !ProcessInfo.processInfo.arguments.contains("--simulate-thermal"),
+               BackgroundLearning.eligible() {
+                profile.learn(temperature: cpuCelsius, load: load, gpu: GPUUsage.current(), date: Date())
+            } else {
+                profile.pauseLearning()
+            }
+        }
         return DashboardReading(
             session: session,
             medianCPUCelsius: median, memory: memory,

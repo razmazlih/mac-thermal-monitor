@@ -21,6 +21,7 @@ final class SettingsWindowPresenter {
                 defer: false
             )
             window.title = "הגדרות Mac Thermal Monitor"
+            window.identifier = MonitorSettings.windowID
             let host = NSHostingController(rootView: content)
             if #available(macOS 13, *) {
                 host.sizingOptions = []
@@ -44,8 +45,10 @@ final class SettingsWindowPresenter {
 
 @MainActor
 struct MonitorSettings: View {
+    static let windowID = NSUserInterfaceItemIdentifier("monitorSettings")
     @ObservedObject private var updates = AppUpdates.shared
     @ObservedObject var thermal: ThermalMonitor
+    @State private var report: LearningReport?
 
     var body: some View {
         ScrollView {
@@ -129,19 +132,7 @@ struct MonitorSettings: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(alignment: .leading, spacing: 7) {
-                    let hardware = MacHardware.current
-                    sectionHeading("התאמה למק הזה", symbol: "cpu")
-                    settingGroup {
-                        Text(verbatim: "\(hardware.chip) · \(hardware.model)")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
-                        Text("הלמידה פועלת גם כשהחלונית סגורה, בערך כל חמש דקות בחיבור לחשמל בלבד. היא נעצרת ברקע במצב חיסכון או בעומס תרמי מוגבר. אחרי 30 דגימות לכל רמת עומס, טווחי הצבע יכולים להשתנות. ההתראות נקבעות תמיד לפי macOS.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                learningSection
 
                 VStack(alignment: .leading, spacing: 7) {
                     sectionHeading("המלצות Apple", symbol: "thermometer.medium")
@@ -155,6 +146,83 @@ struct MonitorSettings: View {
             .padding(22)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear { report = LearningReport.current() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
+            guard (event.object as? NSWindow)?.identifier == Self.windowID else { return }
+            report = LearningReport.current()
+        }
+    }
+
+    private var learningSection: some View {
+        let hardware = MacHardware.current
+        return VStack(alignment: .leading, spacing: 7) {
+            sectionHeading("התאמה למק הזה", symbol: "cpu")
+            settingGroup {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "\(hardware.chip) · \(hardware.model)")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
+                        .foregroundStyle(.secondary)
+                }
+                if let report {
+                    Divider()
+                    ProgressView(value: Double(report.progress), total: 100) {
+                        HStack {
+                            Text("התקדמות איסוף הדגימות")
+                            Spacer()
+                            Text("\(report.progress)%").monospacedDigit().bold()
+                        }
+                    }
+                    .accessibilityIdentifier("learningProgress")
+                    ForEach(report.rows, id: \.name) { row in
+                        learningRow(row)
+                    }
+                    if report.rows.contains(where: { !$0.consistent }) {
+                        Text("המדידות בחלק מרמות העומס אינן עקביות. הטווחים שלהן יישארו בברירת המחדל.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if report.gpuAvailable == false {
+                        Label("עומס גרפי לא זמין. נדרשות יותר דגימות ורמת האמינות מוגבלת לבינונית.", systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                DisclosureGroup("מתי טווחי הצבע משתנים?") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("המדד מציג התקדמות באיסוף, לא אחוז דיוק. לכל רמת עומס נדרשות לפחות 30 דגימות יציבות ב־6 שעות נפרדות על פני 3 ימים, בהפרש של 24 שעות לפחות מהדגימה הראשונה לאחרונה. בלי נתוני עומס גרפי נדרשות 60 דגימות.")
+                        Text("הלמידה מתבצעת רק בחיבור לחשמל, במצב תרמי תקין וכשמצב חיסכון כבוי. ברקע נערכת בדיקה כל כחמש דקות. התראות החום נקבעות תמיד לפי macOS.")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    private func learningRow(_ row: LearningRow) -> some View {
+        let tint = row.ready ? Color(nsColor: .systemGreen) : Color.secondary
+        return HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name).font(.system(size: 12, weight: .semibold))
+                Text("דגימות \(row.count) · ימים \(row.days) · שעות נפרדות \(row.blocks)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Text(row.count == 0 ? row.quality : "אמינות " + row.quality)
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(tint.opacity(0.14), in: Capsule())
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func sectionHeading(_ title: String, symbol: String) -> some View {

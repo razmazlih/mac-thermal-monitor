@@ -10,11 +10,18 @@ final class ThermalProfileTests: XCTestCase {
         super.tearDown()
     }
 
+    private let today = Date()
     private func trained() -> ThermalProfile {
         var profile = ThermalProfile(hardwareKey: "A", defaults: defaults)
-        for time in stride(from: 0, to: 300, by: 10) {
-            let status = profile.record(celsius: 42, load: 0.15, nominal: true, now: Double(time))
-            XCTAssertNil(status.reference)
+        for day in 0..<3 {
+            for hour in 0..<2 {
+                let date = today.addingTimeInterval(Double((day - 4) * 86400 + hour * 3600))
+                for tick in 0...5 {
+                    profile.learn(temperature: 42, load: 0.1, gpu: 0.02,
+                                  date: date.addingTimeInterval(Double(tick * 300)),
+                                  background: true, intervalLoad: 0.1)
+                }
+            }
         }
         return profile
     }
@@ -22,38 +29,91 @@ final class ThermalProfileTests: XCTestCase {
     func testLocalCalibrationSurvivesRestartButNotHardwareOrWorkloadChange() {
         _ = trained()
         var restored = ThermalProfile(hardwareKey: "A", defaults: defaults)
-        let learned = restored.record(celsius: 60, load: 0.1, nominal: true, now: 300)
+        let learned = restored.compare(celsius: 60, load: 0.1, now: 300)
         XCTAssertEqual(learned.reference, 42)
         XCTAssertEqual(learned.scale.boundary(.yellow), 57)
         XCTAssertEqual(learned.scale.badge(for: 60), "חום בינוני")
         XCTAssertEqual(learned.scale.nextBand(after: 60), .orange)
         XCTAssertEqual(learned.scale.boundary(.orange), 72)
-        XCTAssertNil(restored.record(celsius: 60, load: 0.9, nominal: true, now: 320).reference)
+        XCTAssertNil(restored.compare(celsius: 60, load: 0.9, now: 320).reference)
         var other = ThermalProfile(hardwareKey: "B", defaults: defaults)
-        XCTAssertNil(other.record(celsius: 60, load: 0.1, nominal: true, now: 300).reference)
+        XCTAssertNil(other.compare(celsius: 60, load: 0.1, now: 300).reference)
     }
 
     func testOutlierRequiresContinuousHeatAndDoesNotTrainItselfAway() {
         var profile = trained()
         for tick in 0...120 {
-            let result = profile.record(celsius: 70, load: 0.1, nominal: true, now: 300 + Double(tick * 2))
+            profile.learn(temperature: 70, load: 0.1, gpu: 0.02, date: today.addingTimeInterval(Double(tick * 2)))
+            let result = profile.compare(celsius: 70, load: 0.1, now: 300 + Double(tick * 2))
             XCTAssertEqual(result.sustained, tick >= 15)
             XCTAssertEqual(result.reference, 42)
         }
-        XCTAssertFalse(profile.record(celsius: 70, load: 0.1, nominal: true, now: 555).sustained)
-        _ = profile.record(celsius: nil, load: 0.1, nominal: true, now: 556)
-        XCTAssertFalse(profile.record(celsius: 70, load: 0.1, nominal: true, now: 558).sustained)
+        XCTAssertFalse(profile.compare(celsius: 70, load: 0.1, now: 555).sustained)
+        _ = profile.compare(celsius: nil, load: 0.1, now: 556)
+        XCTAssertFalse(profile.compare(celsius: 70, load: 0.1, now: 558).sustained)
     }
 
-    func testInvalidAndNonNominalSamplesDoNotTrainAndBoundariesAreLimited() {
+    func testComparisonDoesNotTrainAndBoundariesAreLimited() {
         var profile = ThermalProfile(hardwareKey: "A", defaults: defaults)
         for tick in 0..<60 {
-            let status = profile.record(celsius: tick % 2 == 0 ? .nan : 88, load: 0.1,
-                                        nominal: tick % 2 == 0, now: Double(tick * 10))
+            let status = profile.compare(celsius: tick % 2 == 0 ? .nan : 88, load: 0.1,
+                                        now: Double(tick * 10))
             XCTAssertEqual(status.samples, 0)
         }
         XCTAssertEqual(TemperatureScale(reference: 20).boundary(.yellow), 55)
         XCTAssertEqual(TemperatureScale(reference: 95).boundary(.orange), 80)
         XCTAssertEqual(TemperatureScale(reference: 20).boundary(.red), 105)
+    }
+
+    func testUnverifiedLegacyDataAndSingleSessionCannotCalibrate() {
+        defaults.set([Array(repeating: 42.0, count: 180), [], []], forKey: "thermalHistory.v1.A")
+        var profile = ThermalProfile(hardwareKey: "A", defaults: defaults)
+        for tick in 0..<100 {
+            profile.learn(temperature: 42, load: 0.1, gpu: 0.02,
+                          date: today.addingTimeInterval(Double(tick * 10 - 1000)))
+        }
+        let status = profile.compare(celsius: 50, load: 0.1, now: 1)
+        XCTAssertNil(status.reference)
+        XCTAssertGreaterThan(status.samples, 0)
+        XCTAssertLessThanOrEqual(status.samples, 10)
+        XCTAssertEqual(status.scale.boundary(.yellow), 65)
+    }
+
+    func testCoverageRequiresTimeDiversityAndMoreEvidenceWithoutGPU() {
+        func row(_ count: Int, spacing: Double, gpu: Bool) -> LearningRow {
+            LearningRow(index: 0, samples: (0..<count).map {
+                ThermalSample(temperature: 44, date: today.addingTimeInterval(Double($0) * spacing), gpuChecked: gpu)
+            })
+        }
+        XCTAssertFalse(row(60, spacing: 60, gpu: true).ready)
+        XCTAssertFalse(row(30, spacing: 7200, gpu: false).ready)
+        XCTAssertEqual(row(30, spacing: 7200, gpu: true).quality, "גבוהה")
+        XCTAssertTrue(row(60, spacing: 7200, gpu: false).ready)
+        XCTAssertEqual(row(60, spacing: 7200, gpu: false).quality, "בינונית")
+    }
+
+    func testConflictingClustersCannotCalibrateEvenWithCompleteCoverage() {
+        let mixed = (0..<60).map {
+            ThermalSample(temperature: $0.isMultiple(of: 2) ? 39 : 50,
+                          date: today.addingTimeInterval(Double($0) * 7200), gpuChecked: true)
+        }
+        let row = LearningRow(index: 0, samples: mixed)
+        XCTAssertEqual(row.progress, 100)
+        XCTAssertFalse(row.ready)
+        XCTAssertEqual(row.quality, "נמוכה")
+    }
+
+    func testColdAndHotOutliersAndExpiredEvidence() {
+        var profile = trained()
+        let later = today.addingTimeInterval(1800)
+        for (i, value) in [23.0, 23, 78, 78].enumerated() {
+            profile.learn(temperature: value, load: 0.1, gpu: 0.03,
+                          date: today.addingTimeInterval(Double(i * 300)),
+                          background: true, intervalLoad: 0.1)
+        }
+        XCTAssertEqual(profile.compare(celsius: 42, load: 0.1, now: 0, date: later).samples, 30)
+        let expired = profile.compare(celsius: 42, load: 0.1, now: 2, date: later.addingTimeInterval(31 * 86400))
+        XCTAssertEqual(expired.samples, 0)
+        XCTAssertNil(expired.reference)
     }
 }
