@@ -128,7 +128,7 @@ struct MonitorSettings: View {
                         }
                         Link("היסטוריית שיפורים", destination: AppUpdates.history)
                     }
-                    Text("בדיקת עדכונים ב־GitHub בערך כל ארבע שעות. ההתקנה עשויה להמתין לסגירת האפליקציה.")
+                    Text("בדיקת עדכונים ב־GitHub בערך כל ארבע שעות. כשהעדכון האוטומטי מוכן, האפליקציה מופעלת מחדש כדי להשלים את ההתקנה.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

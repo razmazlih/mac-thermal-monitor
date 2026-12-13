@@ -5,6 +5,7 @@ import SwiftUI
 enum MacThermalMonitorApp {
     @MainActor
     static func main() {
+        guard MonitorInstance.start() else { return }
         DispatchQueue.main.async { _ = AppUpdates.shared }
         if #available(macOS 13, *), !MontereyMenuController.isNeeded {
             ModernMonitorApp.main()
