@@ -53,6 +53,6 @@ struct TemperatureScale: Sendable {
     }
 
     static func displayedCelsius(_ celsius: Double) -> Double {
-        (celsius * 10).rounded(.down) / 10
+        celsius.rounded(.down)
     }
 }

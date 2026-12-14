@@ -50,7 +50,7 @@ struct ThermalGauge: View {
         guard let medianCelsius else { return "אין קריאה זמינה" }
         guard let next = scale.nextBand(after: medianCelsius) else { return "הטווח העליון בסולם" }
         let remaining = scale.boundary(next) - TemperatureScale.displayedCelsius(medianCelsius)
-        return "עוד \(remaining.formatted(.number.precision(.fractionLength(0...1))))° לטווח ה\(next.rangeTitle) (\(Int(scale.boundary(next))))°)"
+        return "עוד \(remaining.formatted(.number.precision(.fractionLength(0))))° לטווח ה\(next.rangeTitle) (\(Int(scale.boundary(next))))°)"
     }
 
     private var track: some View {
@@ -106,11 +106,11 @@ struct ThermalGauge: View {
     }
 
     private func formattedCelsius(_ celsius: Double) -> String {
-        TemperatureScale.displayedCelsius(celsius).formatted(.number.precision(.fractionLength(0...1)))
+        TemperatureScale.displayedCelsius(celsius).formatted(.number.precision(.fractionLength(0)))
     }
 
     private func digits(_ value: Double) -> Text {
-        Text(value.formatted(.number.precision(.fractionLength(1))))
+        Text(formattedCelsius(value))
             .font(.system(size: 52, weight: .bold, design: .rounded))
             .monospacedDigit()
     }

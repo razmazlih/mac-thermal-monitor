@@ -52,7 +52,8 @@ extension TemperatureScaleTests {
     }
 
     func testReadoutDoesNotRoundAcrossColorBoundary() {
-        XCTAssertEqual(TemperatureScale.displayedCelsius(64.99), 64.9, accuracy: 0.000_001)
+        XCTAssertEqual(TemperatureScale.displayedCelsius(87.1), 87)
+        XCTAssertEqual(TemperatureScale.displayedCelsius(64.99), 64, accuracy: 0.000_001)
         XCTAssertEqual(TemperatureScale.displayedCelsius(65), 65, accuracy: 0.000_001)
     }
 }
