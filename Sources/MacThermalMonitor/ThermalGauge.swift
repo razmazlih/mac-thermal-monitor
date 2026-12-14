@@ -12,27 +12,34 @@ struct ThermalGauge: View {
     private var cpuBand: TemperatureScale.Band? { scale.band(for: medianCelsius) }
 
     var body: some View {
-        VStack(spacing: 9) {
-            medianReadout
-                .frame(height: 42)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("טמפרטורת המעבד")
-                .accessibilityValue(accessibleValue(medianCelsius))
-                .accessibilityIdentifier("cpuTemperature")
-
+        let tint = cpuBand.map { palette.thermal($0.tint) } ?? palette.muted
+        VStack(spacing: 2) {
+            HStack(spacing: 7) {
+                Image(systemName: "thermometer.medium")
+                    .font(.system(size: 30, weight: .medium))
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                medianReadout
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("טמפרטורת המעבד")
+                    .accessibilityValue(accessibleValue(medianCelsius))
+                    .accessibilityIdentifier("cpuTemperature")
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(height: 59)
+            HStack(spacing: 6) {
+                Text("מעבד")
+                Text("·").foregroundStyle(.secondary)
+                Text(scale.badge(for: medianCelsius))
+                    .foregroundStyle(tint)
+                    .accessibilityIdentifier("cpuTemperatureBand")
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .padding(.bottom, 10)
             track
-                .frame(height: 7)
+                .frame(height: 6)
                 .environment(\.layoutDirection, .leftToRight)
                 .accessibilityHidden(true)
-
-            let tint = cpuBand.map { palette.thermal($0.tint) } ?? palette.muted
-            Text(scale.badge(for: medianCelsius))
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(tint)
-                .padding(.horizontal, 10)
-                .frame(height: 23)
-                .background(tint.opacity(0.11), in: Capsule())
-                .accessibilityIdentifier("cpuTemperatureBand")
         }
         .help(details)
         .accessibilityHint(details)
@@ -62,9 +69,10 @@ struct ThermalGauge: View {
             .clipShape(Capsule())
             .opacity(cpuBand == nil ? 0.2 : 1)
             if let fraction = medianCelsius.flatMap(TemperatureScale.fraction(for:)) {
-                Circle().fill(palette.ink)
+                Circle().fill(cpuBand.map { palette.thermal($0.tint) } ?? palette.ink)
                     .overlay(Circle().stroke(palette.surfaceTop, lineWidth: 2))
-                    .frame(width: 11, height: 11)
+                    .frame(width: 13, height: 13)
+                    .shadow(color: .black.opacity(0.24), radius: 2, y: 1)
                     .position(x: width * fraction, y: proxy.size.height / 2)
                     .animation(isOpen && !reduceMotion ? .easeInOut(duration: 0.35) : nil, value: fraction)
             }
@@ -76,7 +84,7 @@ struct ThermalGauge: View {
         if let medianCelsius {
             let rounded = TemperatureScale.displayedCelsius(medianCelsius)
             let unit = Text("°C")
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
                 .foregroundColor(palette.muted)
             let value = Text("\(digits(rounded))\u{2009}\(unit)")
             Group {
@@ -93,7 +101,7 @@ struct ThermalGauge: View {
             .environment(\.layoutDirection, .leftToRight)
         } else {
             Text("—")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .font(.system(size: 52, weight: .bold, design: .rounded))
                 .foregroundStyle(palette.muted)
         }
     }
@@ -109,7 +117,7 @@ struct ThermalGauge: View {
 
     private func digits(_ value: Double) -> Text {
         Text(value.formatted(.number.precision(.fractionLength(0...1))))
-            .font(.system(size: 34, weight: .bold, design: .rounded))
+            .font(.system(size: 52, weight: .bold, design: .rounded))
             .monospacedDigit()
     }
 }

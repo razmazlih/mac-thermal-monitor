@@ -5,18 +5,10 @@ struct DashboardPalette {
 
     private var dark: Bool { scheme == .dark }
 
-    var ink: Color { dark ? rgb(0xf1f6ff) : rgb(0x152b48) }
-    var muted: Color { dark ? rgb(0xacbdd4) : rgb(0x475f79) }
-    var surfaceTop: Color { dark ? rgb(0x243652) : rgb(0xf4f9ff) }
-    var surfaceBottom: Color { dark ? rgb(0x192941) : rgb(0xdce9f7) }
-    var card: Color { dark ? rgb(0xacc6ef).opacity(0.075) : .white.opacity(0.71) }
-    var cardEdge: Color { dark ? rgb(0xc1d6f4).opacity(0.17) : rgb(0x5f83b3).opacity(0.24) }
-    var cardSheen: Color { dark ? .white.opacity(0.035) : .white.opacity(0.8) }
-    var controlFill: Color { dark ? rgb(0xaac4ec).opacity(0.10) : rgb(0x5276af).opacity(0.08) }
-    var rule: Color { dark ? rgb(0xd5e4fa) : rgb(0x264469) }
-    var memoryText: Color { dark ? rgb(0x78e3ff) : rgb(0x10609c) }
-    var memoryLeading: Color { dark ? rgb(0x6edcff) : rgb(0x1385bf) }
-    var memoryTrailing: Color { dark ? rgb(0x719eff) : rgb(0x405ed6) }
+    var ink: Color { .primary }
+    var muted: Color { .secondary }
+    var surfaceTop: Color { Color(nsColor: .windowBackgroundColor) }
+    var memoryText: Color { dark ? rgb(0x80ccff) : rgb(0x0067bc) }
 
     func thermal(_ level: ThermalLevel) -> Color {
         switch level {
@@ -28,7 +20,7 @@ struct DashboardPalette {
         }
     }
 
-    // The arc uses brighter pigments than small text on a white surface.
+    // The scale uses brighter pigments than small text on a white surface.
     func arc(_ band: TemperatureScale.Band) -> Color {
         switch band {
         case .green: dark ? rgb(0x62ecc5) : rgb(0x00a887)

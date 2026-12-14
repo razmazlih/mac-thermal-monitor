@@ -9,7 +9,7 @@ struct DashboardView: View {
     var body: some View {
         DashboardContent(level: thermal.level, pressure: memoryPressure.level,
                          temperature: model.medianCPUCelsius, comparison: model.comparison,
-                         memory: model.memory, isOpen: model.isOpen,
+                         processorUsage: model.processorUsage, memory: model.memory, isOpen: model.isOpen,
                          recentChange: thermal.recentChange, memoryChange: model.memoryChange,
                          highLoad: model.highProcessorLoad, openSettings: openSettings)
     }
@@ -20,6 +20,7 @@ struct DashboardContent: View {
     let pressure: MemoryPressureLevel
     let temperature: Double?
     let comparison: ThermalComparison
+    let processorUsage: Double?
     let memory: SystemMemoryUsage?
     let isOpen: Bool
     var recentChange: ThermalMonitor.ChangeDirection?
@@ -31,149 +32,135 @@ struct DashboardContent: View {
 
     private var palette: DashboardPalette { DashboardPalette(scheme: colorScheme) }
 
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(spacing: 10) {
-            header
-            HStack(spacing: 10) {
-                card {
-                    metricTitle("חום המעבד", icon: "thermometer.medium")
-                    ThermalGauge(medianCelsius: temperature, isOpen: isOpen,
-                                 palette: palette, comparison: comparison)
-                }
-                card {
-                    metricTitle("זיכרון", icon: "memorychip")
-                    MemoryGauge(memory: memory, palette: palette)
-                }
+            HStack {
+                ThermalAdvice(level: level, tint: palette.thermal(level))
+                Spacer(minLength: 6)
+                Text(MacHardware.current.chip.replacingOccurrences(of: "Apple ", with: ""))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(MacHardware.current.chip)
+                settings
+                    .keyboardShortcut(",", modifiers: .command)
+                    .help("הגדרות")
+                    .accessibilityLabel("הגדרות")
+                    .accessibilityIdentifier("openSettings")
             }
-            if level != .nominal {
+            ThermalGauge(medianCelsius: temperature, isOpen: isOpen,
+                         palette: palette, comparison: comparison)
+                .padding(.horizontal, 6)
+                .padding(.bottom, 7)
+            if level != .nominal, level != .unknown {
                 Text(level.appleAdvice)
                     .foregroundStyle(palette.thermal(level))
                     .font(.system(size: 12, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("currentThermalAdvice")
             }
-            HStack(spacing: 6) {
-                Image(systemName: "cpu")
-                Text(comparison.caption)
-                    .lineLimit(1).minimumScaleFactor(0.85)
+            usageRow("עומס מעבד", icon: "cpu", fraction: processorUsage,
+                     color: .indigo, identifier: "processorLoad")
+                .help(loadDetails)
+                .accessibilityHint(loadDetails)
+            usageRow("זיכרון", icon: "memorychip", fraction: memory?.fraction,
+                     color: .blue, identifier: "memoryUsedPercent")
+                .help(capacity)
+                .accessibilityHint(capacity)
+            if let summary {
+                Text(summary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(comparison.sustained ? palette.thermal(.serious) : palette.muted)
                     .accessibilityIdentifier("thermalComparison")
             }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(comparison.sustained ? palette.thermal(.serious) : palette.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 5)
             LiveActivityView(thermal: level, recentThermalChange: recentChange,
                              pressure: pressure, memoryChange: memoryChange,
                              highProcessorLoad: highLoad, palette: palette)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 5)
         }
-        .padding(12)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
         .frame(width: 386)
         .fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(palette.ink)
         .background {
-            LinearGradient(
-                colors: [palette.surfaceTop, palette.surfaceBottom],
-                startPoint: .topTrailing, endPoint: .bottomLeading
-            )
+            if opaque {
+                palette.surfaceTop
+            } else {
+                Rectangle().fill(.regularMaterial)
+                if let band = comparison.scale.band(for: temperature) {
+                    RadialGradient(colors: [palette.arc(band).opacity(0.17), .clear],
+                                   center: UnitPoint(x: 0.5, y: 0.32),
+                                   startRadius: 4, endRadius: 145)
+                }
+            }
         }
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                ThermalAdvice(level: level, tint: palette.thermal(level))
-                Text(MacHardware.current.chip)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.muted)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button(action: openSettings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 36, height: 34)
-                    .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.cardEdge))
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(",", modifiers: .command)
-            .help("הגדרות")
-            .accessibilityLabel("הגדרות")
-            .accessibilityIdentifier("openSettings")
+    @ViewBuilder
+    private var settings: some View {
+        let button = Button(action: openSettings) {
+            Image(systemName: "gearshape")
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 30, height: 30)
+                .contentShape(Circle())
         }
-        .padding(.horizontal, 3)
-        .padding(.bottom, 2)
+        #if compiler(>=6.2)
+        if #available(macOS 26, *), !opaque {
+            button.buttonStyle(.glass).buttonBorderShape(.circle)
+        } else {
+            button.buttonStyle(.plain).background(.secondary.opacity(0.12), in: Circle())
+        }
+        #else
+        button.buttonStyle(.plain).background(.secondary.opacity(0.12), in: Circle())
+        #endif
     }
 
-    private func metricTitle(_ title: String, icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(palette.muted)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 5, content: content)
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: 17)
-                    .fill(LinearGradient(colors: [palette.cardSheen, palette.card], startPoint: .topTrailing,
-                                         endPoint: .bottomLeading))
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 17))
-            }
-            .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(palette.cardEdge).allowsHitTesting(false))
-    }
-}
-
-private struct MemoryGauge: View {
-    let memory: SystemMemoryUsage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let palette: DashboardPalette
-
-    var body: some View {
-        VStack(spacing: 9) {
-            Text(memory.map { $0.fraction.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
+    private func usageRow(_ title: String, icon: String, fraction: Double?,
+                          color: Color, identifier: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .frame(width: 18)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            Text(title)
+                .frame(width: 71, alignment: .leading)
+            Text(fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                 .monospacedDigit()
-                .environment(\.layoutDirection, .leftToRight)
-                .foregroundStyle(palette.memoryText)
-                .frame(height: 42)
-                .accessibilityIdentifier("memoryUsedPercent")
-
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .frame(width: 50, alignment: .leading)
+                .accessibilityIdentifier(identifier)
             GeometryReader { proxy in
-                Capsule().fill(palette.rule.opacity(0.13))
+                Capsule().fill(.secondary.opacity(0.16))
                     .overlay(alignment: .leading) {
-                        if let memory, memory.fraction > 0 {
-                            Capsule()
-                                .fill(LinearGradient(colors: [palette.memoryLeading, palette.memoryTrailing],
-                                                     startPoint: .leading, endPoint: .trailing))
-                                .frame(width: proxy.size.width * memory.fraction)
-                        }
+                        Capsule().fill(LinearGradient(colors: [color, color.opacity(0.72)], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: proxy.size.width * (fraction ?? 0))
                     }
             }
             .frame(height: 7)
             .environment(\.layoutDirection, .leftToRight)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: memory?.fraction)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: fraction)
             .accessibilityHidden(true)
-
-            Group {
-                if let memory {
-                    Text("\(gigabytes(memory.usedBytes, precise: true)) / \(gigabytes(memory.totalBytes, precise: false)) GB")
-                        .environment(\.layoutDirection, .leftToRight)
-                } else {
-                    Text("לא זמין")
-                }
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(palette.muted)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .frame(height: 23)
-            .accessibilityIdentifier("memoryUsedCapacity")
         }
+        .font(.system(size: 13, weight: .medium))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var summary: String? {
+        if comparison.sustained { return comparison.caption }
+        guard let reference = comparison.reference else { return nil }
+        return "בדרך כלל \(Int(reference.rounded()))° בעומס דומה"
+    }
+
+    private var loadDetails: String {
+        comparison.load == nil ? "שימוש נוכחי במעבד" : "ממוצע · " + comparison.caption
+    }
+
+    private var capacity: String {
+        guard let memory else { return "לא זמין" }
+        return "\(gigabytes(memory.usedBytes, precise: true)) מתוך \(gigabytes(memory.totalBytes, precise: false)) GB"
     }
 
     private func gigabytes(_ bytes: UInt64, precise: Bool) -> String {

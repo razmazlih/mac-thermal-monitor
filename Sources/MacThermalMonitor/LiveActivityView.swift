@@ -41,8 +41,8 @@ struct LiveActivityView: View {
         let active = [pressureEvent, thermalEvent, processorEvent, memoryTrendEvent].compactMap { $0 }
         if !active.isEmpty { return Array(active.prefix(2)) }
 
-        if thermal == .unknown || pressure == .unknown {
-            return [Event(title: "נתוני העומס זמינים חלקית", icon: "info.circle", color: palette.muted)]
+        if pressure == .unknown {
+            return [Event(title: "לחץ הזיכרון לא זמין", icon: "info.circle", color: palette.muted)]
         }
         return []
     }

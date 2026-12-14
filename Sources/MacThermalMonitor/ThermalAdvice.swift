@@ -18,8 +18,8 @@ struct ThermalAdvice: View {
             .help("למדריך של Apple")
             .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
             HStack(spacing: 6) {
-                Text("מצב תרמי")
-                    .font(.system(size: 15, weight: .bold))
+                Text("עומס תרמי ב־macOS")
+                    .font(.system(size: 13, weight: .semibold))
                 Text(level.title)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(tint)

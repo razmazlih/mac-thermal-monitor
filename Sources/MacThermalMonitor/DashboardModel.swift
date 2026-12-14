@@ -9,6 +9,7 @@ final class DashboardModel: ObservableObject {
 
     var medianCPUCelsius: Double? { reading?.session == session ? reading?.medianCPUCelsius : nil }
     var comparison: ThermalComparison { reading?.comparison ?? ThermalComparison() }
+    var processorUsage: Double? { reading?.processorUsage }
     var memory: SystemMemoryUsage? { reading?.memory }
     var memoryChange: Double? { reading?.memoryChange }
     var highProcessorLoad: Double? {
@@ -89,6 +90,7 @@ private struct DashboardReading: Sendable {
     let medianCPUCelsius: Double?
     let memory: SystemMemoryUsage?
     let memoryChange: Double?
+    let processorUsage: Double?
     let highProcessorLoad: Double?
     let comparison: ThermalComparison
 }
@@ -157,7 +159,7 @@ private actor DashboardSampler {
             session: session,
             medianCPUCelsius: median, memory: memory,
             memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime, session: session),
-            highProcessorLoad: highProcessorLoad, comparison: comparison
+            processorUsage: processor.usage, highProcessorLoad: highProcessorLoad, comparison: comparison
         )
     }
 }
