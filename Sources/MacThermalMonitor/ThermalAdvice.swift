@@ -4,38 +4,31 @@ struct ThermalAdvice: View {
     let level: ThermalLevel
     let tint: Color
 
+    @Environment(\.openURL) private var openURL
     private let guide = URL(string: "https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/RespondToThermalStateChanges.html")!
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Link(destination: guide) {
-                    Image(systemName: level == .nominal ? "checkmark.shield" : level.symbolName)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(tint)
-                }
-                .help("למדריך של Apple")
-                .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
-                Text("מצב המערכת")
-                    .font(.system(size: 13, weight: .bold))
-                Spacer()
-                HStack(spacing: 5) {
-                    Circle().frame(width: 6, height: 6)
-                    Text(level.title).font(.system(size: 12, weight: .bold))
-                }
-                .foregroundStyle(tint)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
-                .accessibilityIdentifier("thermalState")
+        HStack(spacing: 6) {
+            Button { openURL(guide) } label: {
+                Image(systemName: level == .nominal ? "checkmark.shield.fill" : level.symbolName)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(tint)
             }
-            Text(level.appleAdvice)
-                .font(.system(size: 11, weight: .medium))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("currentThermalAdvice")
+            .buttonStyle(.plain)
+            .help("למדריך של Apple")
+            .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
+            HStack(spacing: 6) {
+                Text("מצב תרמי")
+                    .font(.system(size: 15, weight: .bold))
+                Text(level.title)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(tint)
+            }
+            .help(level.appleAdvice)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
+            .accessibilityIdentifier("thermalState")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(tint.opacity(0.075), in: RoundedRectangle(cornerRadius: 11))
     }
 }
 
