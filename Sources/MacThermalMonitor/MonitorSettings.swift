@@ -13,7 +13,7 @@ final class SettingsWindowPresenter {
             let content = MonitorSettings(thermal: thermal)
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "he_IL"))
-            let initialSize = NSSize(width: 480, height: 520)
+            let initialSize = NSSize(width: 780, height: 560)
             let window = NSWindow(
                 contentRect: NSRect(origin: .zero, size: initialSize),
                 styleMask: [.titled, .closable, .resizable],
@@ -53,110 +53,25 @@ struct MonitorSettings: View {
     @State private var report: LearningReport?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 19) {
-                VStack(alignment: .leading, spacing: 7) {
-                    sectionHeading("התראות חום", symbol: "bell.badge")
-                    settingGroup {
-                        settingRow("קבלת התראות") {
-                            Toggle("קבלת התראות", isOn: $thermal.notificationsEnabled)
-                                .toggleStyle(.switch)
-                                .disabled(thermal.isSimulating)
-                                .accessibilityIdentifier("heatAlerts")
+        GeometryReader { geometry in
+            ScrollView {
+                Group {
+                    if geometry.size.width >= 720 {
+                        HStack(alignment: .top, spacing: 18) {
+                            controls
+                            information
                         }
-                        Divider()
-                        settingRow("התראה בחום גבוה אחרי") {
-                            Picker("התראה בחום גבוה אחרי", selection: $thermal.seriousMinutes) {
-                                ForEach(ThermalMonitor.durationChoices, id: \.self) { minutes in
-                                    Text(minutes == 1 ? "דקה אחת" : "\(minutes) דקות").tag(minutes)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .disabled(!thermal.notificationsEnabled || thermal.isSimulating)
-                            .accessibilityIdentifier("alertDelay")
+                    } else {
+                        VStack(spacing: 14) {
+                            controls
+                            information
                         }
                     }
-                    Text(thermal.notificationError ?? "בחום קריטי נשלחת התראה מיד.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                VStack(alignment: .leading, spacing: 7) {
-                    sectionHeading("הפעלה", symbol: "power")
-                    settingGroup {
-                        if #available(macOS 13, *) {
-                            settingRow("פתיחה בכניסה למערכת") {
-                                Toggle("פתיחה בכניסה למערכת", isOn: Binding(
-                                    get: { thermal.loginEnabled },
-                                    set: { thermal.setLoginEnabled($0) }
-                                ))
-                                .toggleStyle(.switch)
-                                .disabled(thermal.isSimulating)
-                                .accessibilityIdentifier("launchAtLogin")
-                            }
-                        } else {
-                            Text("לפתיחה בכניסה למערכת, הוסיפו את האפליקציה בהעדפות המערכת ← משתמשים וקבוצות ← פריטי התחברות.")
-                                .font(.caption)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Divider()
-                        HStack(spacing: 12) {
-                            Text("לפתיחה מחדש, חפשו ⁦Mac Thermal Monitor⁩ ב־Spotlight.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Button("יציאה מהיישום") { NSApp.terminate(nil) }
-                                .fixedSize()
-                                .accessibilityIdentifier("quitMonitor")
-                        }
-                    }
-                    if let error = thermal.loginError {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 7) {
-                    sectionHeading("עדכוני תוכנה", symbol: "arrow.triangle.2.circlepath")
-                    settingGroup {
-                        settingRow("עדכונים אוטומטיים") {
-                            Toggle("עדכונים אוטומטיים", isOn: $updates.automatic)
-                                .toggleStyle(.switch)
-                                .disabled(!updates.available)
-                                .accessibilityIdentifier("automaticUpdates")
-                        }
-                        Divider()
-                        HStack {
-                            Text("גרסה " + updates.version)
-                            Spacer()
-                            Button("בדוק עדכונים עכשיו") { updates.check() }
-                                .disabled(!updates.canCheck)
-                                .accessibilityIdentifier("checkForUpdates")
-                        }
-                        Link("היסטוריית שיפורים", destination: AppUpdates.history)
-                    }
-                    Text("בדיקת עדכונים ב־GitHub בערך כל ארבע שעות. כשהעדכון האוטומטי מוכן, האפליקציה מופעלת מחדש כדי להשלים את ההתקנה.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                learningSection
-
-                VStack(alignment: .leading, spacing: 7) {
-                    sectionHeading("המלצות Apple", symbol: "thermometer.medium")
-                    Text("בחום גבוה כדאי לדחות פעולות כבדות. בחום קריטי צמצמו עומס מיד.")
-                    Text("ל־MacBook מומלצים משטח יציב ומאוורר וטמפרטורת סביבה בין 10 ל־35 מעלות צלזיוס.")
-                }
-                .font(.callout)
+                .frame(maxWidth: geometry.size.width >= 720 ? 900 : 520)
+                .padding(16)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-            .padding(22)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { report = LearningReport.current() }
@@ -166,53 +81,157 @@ struct MonitorSettings: View {
         }
     }
 
+    private var controls: some View {
+        VStack(spacing: 14) {
+            settingGroup {
+                sectionHeading("התראות חום", symbol: "bell.fill", tint: .orange)
+                settingRow("קבלת התראות") {
+                    Toggle("קבלת התראות", isOn: $thermal.notificationsEnabled)
+                        .disabled(thermal.isSimulating)
+                        .accessibilityIdentifier("heatAlerts")
+                }
+                Divider()
+                Text("השהיה בחום גבוה (דקות)")
+                Picker("השהיה בחום גבוה בדקות", selection: $thermal.seriousMinutes) {
+                    ForEach(ThermalMonitor.durationChoices, id: \.self) { minutes in
+                        Text(String(minutes)).tag(minutes)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .disabled(!thermal.notificationsEnabled || thermal.isSimulating)
+                .accessibilityIdentifier("alertDelay")
+                if let error = thermal.notificationError {
+                    warning(error)
+                } else {
+                    Text("בחום קריטי ההתראה מיידית.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            settingGroup {
+                sectionHeading("הפעלה", symbol: "power", tint: .teal)
+                if #available(macOS 13, *) {
+                    settingRow("פתיחה בכניסה למערכת") {
+                        Toggle("פתיחה בכניסה למערכת", isOn: Binding(
+                            get: { thermal.loginEnabled },
+                            set: { thermal.setLoginEnabled($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        .disabled(thermal.isSimulating)
+                        .accessibilityIdentifier("launchAtLogin")
+                    }
+                } else {
+                    Text("לפתיחה בכניסה למערכת, הוסיפו את האפליקציה בהעדפות המערכת ← משתמשים וקבוצות ← פריטי התחברות.")
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let error = thermal.loginError { warning(error) }
+            }
+            updateSection
+        }
+        .toggleStyle(.switch)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var updateSection: some View {
+        settingGroup {
+            sectionHeading("עדכוני תוכנה", symbol: "arrow.triangle.2.circlepath", tint: .blue)
+            settingRow("עדכונים אוטומטיים") {
+                Toggle("עדכונים אוטומטיים", isOn: $updates.automatic)
+                    .toggleStyle(.switch)
+                    .disabled(!updates.available)
+                    .accessibilityIdentifier("automaticUpdates")
+            }
+            Divider()
+            HStack {
+                Text("גרסה " + updates.version)
+                Spacer()
+                Button("בדוק עדכונים עכשיו") { updates.check() }
+                    .disabled(!updates.canCheck)
+                    .accessibilityIdentifier("checkForUpdates")
+            }
+            Link("היסטוריית שיפורים", destination: AppUpdates.history)
+            Text("בדיקה אוטומטית ב־GitHub בערך כל ארבע שעות. כשהעדכון מוכן, היישום מופעל מחדש להשלמת ההתקנה.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var information: some View {
+        VStack(spacing: 14) {
+            learningSection
+            settingGroup {
+                sectionHeading("המלצות Apple", symbol: "lightbulb.fill", tint: .indigo)
+                Text("בחום גבוה כדאי לדחות פעולות כבדות. בחום קריטי צמצמו עומס מיד.")
+                Text("ל־MacBook מומלצים משטח יציב ומאוורר וטמפרטורת סביבה בין 10 ל־35 מעלות צלזיוס.")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.callout)
+            HStack {
+                Text("לפתיחה מחדש חפשו ⁦Mac Thermal Monitor⁩ ב־Spotlight.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("יציאה מהיישום") { NSApp.terminate(nil) }
+                    .fixedSize()
+                    .accessibilityIdentifier("quitMonitor")
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func warning(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle")
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var learningSection: some View {
         let hardware = MacHardware.current
-        return VStack(alignment: .leading, spacing: 7) {
-            sectionHeading("התאמה למק הזה", symbol: "cpu")
-            settingGroup {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: "\(hardware.chip) · \(hardware.model)")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
-                        .foregroundStyle(.secondary)
-                }
-                if let report {
-                    Divider()
-                    ProgressView(value: Double(report.progress), total: 100) {
-                        HStack {
-                            Text("התקדמות איסוף הדגימות")
-                            Spacer()
-                            Text("\(report.progress)%").monospacedDigit().bold()
-                        }
-                    }
-                    .accessibilityIdentifier("learningProgress")
-                    ForEach(report.rows, id: \.name) { row in
-                        learningRow(row)
-                    }
-                    if report.rows.contains(where: { !$0.consistent }) {
-                        Text("המדידות בחלק מרמות העומס אינן עקביות. הטווחים שלהן יישארו בברירת המחדל.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if report.gpuAvailable == false {
-                        Label("עומס גרפי לא זמין. נדרשות יותר דגימות ורמת האמינות מוגבלת לבינונית.", systemImage: "info.circle")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                DisclosureGroup("מתי טווחי הצבע משתנים?") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("המדד מציג התקדמות באיסוף, לא אחוז דיוק. לכל רמת עומס נדרשות לפחות 30 דגימות יציבות ב־6 שעות נפרדות על פני 3 ימים, בהפרש של 24 שעות לפחות מהדגימה הראשונה לאחרונה. בלי נתוני עומס גרפי נדרשות 60 דגימות.")
-                        Text("הלמידה מתבצעת רק בחיבור לחשמל, במצב תרמי תקין וכשמצב חיסכון כבוי. ברקע נערכת בדיקה כל כחמש דקות. התראות החום נקבעות תמיד לפי macOS.")
-                    }
-                    .font(.caption)
+        return settingGroup {
+            sectionHeading("התאמה למק הזה", symbol: "cpu", tint: .purple)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: "\(hardware.chip) · \(hardware.model)")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
+            }
+            if let report {
+                Divider()
+                ProgressView(value: Double(report.progress), total: 100) {
+                    HStack {
+                        Text("התקדמות איסוף הדגימות")
+                        Spacer()
+                        Text("\(report.progress)%").monospacedDigit().bold()
+                    }
                 }
+                .accessibilityIdentifier("learningProgress")
+                ForEach(report.rows, id: \.name) { row in
+                    learningRow(row)
+                }
+                if report.rows.contains(where: { !$0.consistent }) {
+                    Text("המדידות בחלק מרמות העומס אינן עקביות. הטווחים שלהן יישארו בברירת המחדל.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if report.gpuAvailable == false {
+                    Label("עומס גרפי לא זמין. נדרשות יותר דגימות ורמת האמינות מוגבלת לבינונית.", systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            DisclosureGroup("מתי טווחי הצבע משתנים?") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("המדד מציג התקדמות באיסוף, לא אחוז דיוק. לכל רמת עומס נדרשות לפחות 30 דגימות יציבות ב־6 שעות נפרדות על פני 3 ימים, בהפרש של 24 שעות לפחות מהדגימה הראשונה לאחרונה. בלי נתוני עומס גרפי נדרשות 60 דגימות.")
+                    Text("הלמידה מתבצעת רק בחיבור לחשמל, במצב תרמי תקין וכשמצב חיסכון כבוי. ברקע נערכת בדיקה כל כחמש דקות. התראות החום נקבעות תמיד לפי macOS.")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
             }
         }
     }
@@ -238,8 +257,16 @@ struct MonitorSettings: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func sectionHeading(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
+    private func sectionHeading(_ title: String, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 28, height: 28)
+                .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+            Text(title)
+        }
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
     }
@@ -248,7 +275,8 @@ struct MonitorSettings: View {
         VStack(alignment: .leading, spacing: 10, content: content)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 15))
+            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.09)))
     }
 
     private func settingRow<Control: View>(
