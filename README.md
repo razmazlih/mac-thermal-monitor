@@ -78,9 +78,9 @@ pwsh -File windows/installer/build.ps1
 
 ## מה רואים באפליקציה ב־macOS
 
-לחצו על סמל החום בשורת התפריטים. במרכז מופיעה טמפרטורת המעבד, ומיד מתחתיה שני פסים לעומס המעבד ולזיכרון. כפתור ההגדרות משתמש ב־Liquid Glass ב־macOS 26 ואילך. כשהאפשרות ״הפחתת שקיפות״ פעילה, הרקע אטום.
+לחצו על סמל החום בשורת התפריטים. בראש החלונית מופיע העומס התרמי לפי macOS. במרכז מופיעה טמפרטורת המעבד, ומיד מתחתיה שני פסים לעומס המעבד ולזיכרון. כפתור ההגדרות משתמש ב־Liquid Glass ב־macOS 26 ואילך. כשהאפשרות ״הפחתת שקיפות״ פעילה, הרקע אטום.
 
-<img src="docs/thermal-dashboard.png" width="350" alt="חלונית Mac Thermal Monitor במצב בהיר"> <img src="docs/thermal-dashboard-dark.png" width="350" alt="חלונית Mac Thermal Monitor במצב כהה">
+<img src="docs/thermal-dashboard.png" width="306" alt="חלונית Mac Thermal Monitor במצב בהיר"> <img src="docs/thermal-dashboard-dark.png" width="306" alt="חלונית Mac Thermal Monitor במצב כהה">
 
 *תצוגות הדגמה במצב בהיר וכהה עם נתוני דוגמה.*
 

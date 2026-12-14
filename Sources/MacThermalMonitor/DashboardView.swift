@@ -39,6 +39,7 @@ struct DashboardContent: View {
         VStack(spacing: 10) {
             HStack {
                 ThermalAdvice(level: level, tint: palette.thermal(level))
+                    .fixedSize()
                 Spacer(minLength: 6)
                 Text(MacHardware.current.chip.replacingOccurrences(of: "Apple ", with: ""))
                     .font(.caption)
@@ -82,9 +83,9 @@ struct DashboardContent: View {
                              pressure: pressure, memoryChange: memoryChange,
                              palette: palette)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 14)
         .padding(.vertical, 14)
-        .frame(width: 386)
+        .frame(width: 306)
         .fixedSize(horizontal: false, vertical: true)
         .background {
             if opaque {
@@ -121,13 +122,13 @@ struct DashboardContent: View {
 
     private func usageRow(_ title: String, icon: MonitorSymbol, fraction: Double?,
                           color: Color, identifier: String) -> some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 6) {
             Image(systemName: icon.rawValue)
                 .frame(width: 18)
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(title)
-                .frame(width: 71, alignment: .leading)
+                .frame(width: 68, alignment: .leading)
             Group {
                 if let fraction {
                     MetricNumber(animatableData: fraction) { value in
@@ -141,7 +142,7 @@ struct DashboardContent: View {
             }
                 .monospacedDigit()
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .frame(width: 50, alignment: .leading)
+                .frame(width: 46, alignment: .leading)
                 .accessibilityIdentifier(identifier)
             Capsule().fill(.secondary.opacity(0.16))
                 .overlay {
