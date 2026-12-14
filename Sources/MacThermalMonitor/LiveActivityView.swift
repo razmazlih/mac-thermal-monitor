@@ -5,12 +5,11 @@ struct LiveActivityView: View {
     let recentThermalChange: ThermalMonitor.ChangeDirection?
     let pressure: MemoryPressureLevel
     let memoryChange: Double?
-    let highProcessorLoad: Double?
     let palette: DashboardPalette
 
     private struct Event {
         let title: String
-        let icon: String
+        let icon: MonitorSymbol
         let color: Color
     }
 
@@ -23,7 +22,7 @@ struct LiveActivityView: View {
                         Text(event.title)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: event.icon)
+                        Image(systemName: event.icon.rawValue)
                             .foregroundStyle(event.color)
                             .frame(width: 15)
                             .accessibilityHidden(true)
@@ -38,11 +37,11 @@ struct LiveActivityView: View {
     }
 
     private var events: [Event] {
-        let active = [pressureEvent, thermalEvent, processorEvent, memoryTrendEvent].compactMap { $0 }
+        let active = [pressureEvent, thermalEvent, memoryTrendEvent].compactMap { $0 }
         if !active.isEmpty { return Array(active.prefix(2)) }
 
         if pressure == .unknown {
-            return [Event(title: "לחץ הזיכרון לא זמין", icon: "info.circle", color: palette.muted)]
+            return [Event(title: "לחץ הזיכרון לא זמין", icon: .pressureUnknown, color: palette.muted)]
         }
         return []
     }
@@ -50,9 +49,9 @@ struct LiveActivityView: View {
     private var thermalEvent: Event? {
         switch recentThermalChange {
         case .up:
-            Event(title: "העומס התרמי עלה · \(thermal.title)", icon: "arrow.up.right", color: palette.thermal(thermal))
+            Event(title: "העומס התרמי עלה · \(thermal.title)", icon: .thermalRising, color: palette.thermal(thermal))
         case .down:
-            Event(title: "העומס התרמי ירד · \(thermal.title)", icon: "arrow.down.right", color: palette.thermal(thermal))
+            Event(title: "העומס התרמי ירד · \(thermal.title)", icon: .thermalFalling, color: palette.thermal(thermal))
         case nil:
             nil
         }
@@ -61,25 +60,19 @@ struct LiveActivityView: View {
     private var pressureEvent: Event? {
         switch pressure {
         case .critical:
-            Event(title: "לחץ זיכרון קריטי · כדאי לסגור יישומים כבדים", icon: "exclamationmark.circle", color: palette.thermal(.critical))
+            Event(title: "לחץ זיכרון קריטי · כדאי לסגור יישומים כבדים", icon: .pressureCritical, color: palette.thermal(.critical))
         case .warning:
-            Event(title: "לחץ זיכרון מוגבר", icon: "exclamationmark.circle", color: palette.thermal(.fair))
+            Event(title: "לחץ זיכרון מוגבר", icon: .pressureWarning, color: palette.thermal(.fair))
         case .normal, .unknown:
             nil
         }
-    }
-
-    private var processorEvent: Event? {
-        guard let highProcessorLoad else { return nil }
-        let percent = highProcessorLoad.formatted(.percent.precision(.fractionLength(0)))
-        return Event(title: "עומס מעבד גבוה · \(percent)", icon: "cpu", color: palette.thermal(.fair))
     }
 
     private var memoryTrendEvent: Event? {
         guard let memoryChange else { return nil }
         let gigabytes = abs(memoryChange).formatted(.number.precision(.fractionLength(1)))
         return memoryChange > 0
-            ? Event(title: "השימוש בזיכרון עלה ב־\(gigabytes) GB", icon: "arrow.up.right", color: palette.memoryText)
-            : Event(title: "השימוש בזיכרון ירד ב־\(gigabytes) GB", icon: "arrow.down.right", color: palette.memoryText)
+            ? Event(title: "השימוש בזיכרון עלה ב־\(gigabytes) GB", icon: .memoryRising, color: palette.memoryText)
+            : Event(title: "השימוש בזיכרון ירד ב־\(gigabytes) GB", icon: .memoryFalling, color: palette.memoryText)
     }
 }

@@ -10,7 +10,7 @@ struct ThermalAdvice: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { openURL(guide) } label: {
-                Image(systemName: level == .nominal ? "checkmark.shield.fill" : level.symbolName)
+                Image(systemName: level.symbolName)
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(tint)
             }

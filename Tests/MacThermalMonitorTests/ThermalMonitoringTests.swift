@@ -79,3 +79,17 @@ final class ThermalMonitoringTests: XCTestCase {
         )
     }
 }
+
+extension ThermalMonitoringTests {
+    func testMonitorSymbolsResolveAndEachBandHasOneDistinctMeaning() {
+        for symbol in MonitorSymbol.allCases {
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: nil), symbol.rawValue)
+        }
+        let scale = TemperatureScale()
+        let readings: [Double?] = [nil, 64.9, 65, 80, 105]
+        XCTAssertEqual(readings.map { MonitorSymbol.temperature(scale.band(for: $0)) },
+                       [.noTemperature, .cool, .warm, .hot, .veryHot])
+        XCTAssertEqual(ThermalLevel.nominal.symbol, .systemNormal)
+        XCTAssertEqual(ThermalLevel.unknown.symbol, .systemUnavailable)
+    }
+}

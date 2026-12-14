@@ -15,8 +15,9 @@ struct ThermalGauge: View {
         let tint = cpuBand.map { palette.thermal($0.tint) } ?? palette.muted
         VStack(spacing: 2) {
             HStack(spacing: 7) {
-                Image(systemName: "thermometer.medium")
+                Image(systemName: MonitorSymbol.temperature(cpuBand).rawValue)
                     .font(.system(size: 30, weight: .medium))
+                    .frame(width: 36)
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 medianReadout

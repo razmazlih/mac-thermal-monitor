@@ -63,23 +63,24 @@ struct DashboardContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("currentThermalAdvice")
             }
-            usageRow("עומס מעבד", icon: "cpu", fraction: processorUsage,
-                     color: .indigo, identifier: "processorLoad")
+            usageRow(highLoad == nil ? "עומס מעבד" : "מעבד עמוס",
+                     icon: highLoad == nil ? .processor : .processorBusy, fraction: processorUsage,
+                     color: highLoad == nil ? .indigo : palette.thermal(.serious), identifier: "processorLoad")
                 .help(loadDetails)
                 .accessibilityHint(loadDetails)
-            usageRow("זיכרון", icon: "memorychip", fraction: memory?.fraction,
+            usageRow("זיכרון", icon: .memory, fraction: memory?.fraction,
                      color: .blue, identifier: "memoryUsedPercent")
                 .help(capacity)
                 .accessibilityHint(capacity)
             if let summary {
-                Text(summary)
+                Label(summary, systemImage: (comparison.sustained ? MonitorSymbol.aboveBaseline : .baseline).rawValue)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(comparison.sustained ? palette.thermal(.serious) : palette.muted)
                     .accessibilityIdentifier("thermalComparison")
             }
             LiveActivityView(thermal: level, recentThermalChange: recentChange,
                              pressure: pressure, memoryChange: memoryChange,
-                             highProcessorLoad: highLoad, palette: palette)
+                             palette: palette)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -118,10 +119,10 @@ struct DashboardContent: View {
         #endif
     }
 
-    private func usageRow(_ title: String, icon: String, fraction: Double?,
+    private func usageRow(_ title: String, icon: MonitorSymbol, fraction: Double?,
                           color: Color, identifier: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: icon)
+            Image(systemName: icon.rawValue)
                 .frame(width: 18)
                 .foregroundStyle(color)
                 .accessibilityHidden(true)

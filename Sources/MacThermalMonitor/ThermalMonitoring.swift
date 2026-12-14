@@ -30,16 +30,6 @@ enum ThermalLevel: String, Equatable {
         }
     }
 
-    var symbolName: String {
-        switch self {
-        case .nominal: "checkmark.circle"
-        case .fair: "thermometer.medium"
-        case .serious: "exclamationmark.triangle.fill"
-        case .critical: "exclamationmark.octagon.fill"
-        case .unknown: "questionmark.circle"
-        }
-    }
-
     var color: Color {
         switch self {
         case .nominal: .green
