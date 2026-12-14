@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct DashboardView: View {
@@ -91,14 +90,6 @@ struct DashboardContent: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button { NSApp.terminate(nil) } label: {
-                Image(systemName: "power").frame(width: 30, height: 34)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(palette.muted)
-            .help("יציאה")
-            .accessibilityLabel("יציאה")
-            .accessibilityIdentifier("quitMonitor")
             Button(action: openSettings) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 14, weight: .medium))

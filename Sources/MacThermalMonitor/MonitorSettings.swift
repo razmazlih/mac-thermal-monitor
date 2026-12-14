@@ -100,6 +100,17 @@ struct MonitorSettings: View {
                                 .font(.caption)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        Divider()
+                        HStack(spacing: 12) {
+                            Text("לפתיחה מחדש, חפשו ⁦Mac Thermal Monitor⁩ ב־Spotlight.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Button("יציאה מהיישום") { NSApp.terminate(nil) }
+                                .fixedSize()
+                                .accessibilityIdentifier("quitMonitor")
+                        }
                     }
                     if let error = thermal.loginError {
                         Text(error)
