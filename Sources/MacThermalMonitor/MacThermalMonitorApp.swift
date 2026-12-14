@@ -25,7 +25,7 @@ private struct ModernMonitorApp: App {
     @State private var settingsWindow = SettingsWindowPresenter()
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: .constant(model.prepared)) {
             MonitorDashboard(model: model) {
                 let dashboardWindow = NSApp.keyWindow
                 if settingsWindow.show(thermal: model.thermal) {

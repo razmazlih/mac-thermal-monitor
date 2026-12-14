@@ -155,7 +155,7 @@ final class ThermalMonitor: ObservableObject {
         notificationsEnabled = defaults.bool(forKey: Preference.notifications)
         let storedMinutes = defaults.integer(forKey: Preference.duration)
         seriousMinutes = Self.durationChoices.contains(storedMinutes) ? storedMinutes : 5
-        notificationCenter = !isSimulating && Bundle.main.bundleIdentifier != nil ? .current() : nil
+        notificationCenter = !isSimulating && Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier != nil ? .current() : nil
 
         guard !isSimulating else {
             refreshThermalLevel()

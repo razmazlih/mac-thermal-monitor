@@ -128,22 +128,35 @@ struct DashboardContent: View {
                 .accessibilityHidden(true)
             Text(title)
                 .frame(width: 71, alignment: .leading)
-            Text(fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
+            Group {
+                if let fraction {
+                    MetricNumber(animatableData: fraction) { value in
+                        Text(value.formatted(.percent.precision(.fractionLength(0))))
+                    }
+                    .animation(MetricNumber.motion(isOpen: isOpen, reduceMotion: reduceMotion), value: fraction)
+                    .accessibilityLabel(fraction.formatted(.percent.precision(.fractionLength(0))))
+                } else {
+                    Text("—")
+                }
+            }
                 .monospacedDigit()
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .frame(width: 50, alignment: .leading)
                 .accessibilityIdentifier(identifier)
-            GeometryReader { proxy in
-                Capsule().fill(.secondary.opacity(0.16))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(LinearGradient(colors: [color, color.opacity(0.72)], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: proxy.size.width * (fraction ?? 0))
+            Capsule().fill(.secondary.opacity(0.16))
+                .overlay {
+                    if let fraction {
+                        UsageFill(animatableData: fraction)
+                            .fill(LinearGradient(colors: [color, color.opacity(0.72)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .animation(MetricNumber.motion(isOpen: isOpen, reduceMotion: reduceMotion), value: fraction)
+                            .id(isOpen)
                     }
-            }
-            .frame(height: 7)
-            .environment(\.layoutDirection, .leftToRight)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: fraction)
-            .accessibilityHidden(true)
+                }
+                .frame(height: 7)
+                .environment(\.layoutDirection, .leftToRight)
+                .transaction { $0.animation = nil }
+                .accessibilityHidden(true)
         }
         .font(.system(size: 13, weight: .medium))
         .accessibilityElement(children: .combine)

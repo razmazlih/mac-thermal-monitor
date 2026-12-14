@@ -6,6 +6,7 @@ import SwiftUI
 final class MontereyMenuController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let model = DashboardModel()
     private var statusItem: NSStatusItem?
+    private var readiness: AnyCancellable?
     private var observation: AnyCancellable?
     private let popover = NSPopover()
     private let settingsWindow = SettingsWindowPresenter()
@@ -21,6 +22,9 @@ final class MontereyMenuController: NSObject, NSApplicationDelegate, NSPopoverDe
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.statusItem = statusItem
+        readiness = model.$prepared.sink { [weak statusItem] ready in
+            statusItem?.isVisible = ready
+        }
         guard let button = statusItem.button else { return }
         button.target = self
         button.action = #selector(toggleDashboard)

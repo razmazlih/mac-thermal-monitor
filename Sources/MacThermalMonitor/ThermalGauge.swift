@@ -75,7 +75,7 @@ struct ThermalGauge: View {
                     .frame(width: 13, height: 13)
                     .shadow(color: .black.opacity(0.24), radius: 2, y: 1)
                     .position(x: width * fraction, y: proxy.size.height / 2)
-                    .animation(isOpen && !reduceMotion ? .easeInOut(duration: 0.35) : nil, value: fraction)
+                    .animation(MetricNumber.motion(isOpen: isOpen, reduceMotion: reduceMotion), value: fraction)
             }
         }
     }
@@ -83,20 +83,13 @@ struct ThermalGauge: View {
     @ViewBuilder
     private var medianReadout: some View {
         if let medianCelsius {
-            let rounded = TemperatureScale.displayedCelsius(medianCelsius)
             let unit = Text("°C")
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
                 .foregroundColor(palette.muted)
-            let value = Text("\(digits(rounded))\u{2009}\(unit)")
-            Group {
-                if #available(macOS 14, *), !reduceMotion {
-                    value
-                        .contentTransition(.numericText(value: rounded))
-                        .animation(.easeOut(duration: 0.28), value: rounded)
-                } else {
-                    value
-                }
+            MetricNumber(animatableData: medianCelsius) { value in
+                Text("\(digits(value))\u{2009}\(unit)")
             }
+            .animation(MetricNumber.motion(isOpen: isOpen, reduceMotion: reduceMotion), value: medianCelsius)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .environment(\.layoutDirection, .leftToRight)
@@ -117,7 +110,7 @@ struct ThermalGauge: View {
     }
 
     private func digits(_ value: Double) -> Text {
-        Text(value.formatted(.number.precision(.fractionLength(0...1))))
+        Text(value.formatted(.number.precision(.fractionLength(1))))
             .font(.system(size: 52, weight: .bold, design: .rounded))
             .monospacedDigit()
     }

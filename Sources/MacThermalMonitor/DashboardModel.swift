@@ -5,9 +5,10 @@ final class DashboardModel: ObservableObject {
     let thermal = ThermalMonitor()
     let memoryPressure = MemoryPressureMonitor()
     @Published private(set) var isOpen = false
+    @Published private(set) var prepared = false
     @Published private var reading: DashboardReading?
 
-    var medianCPUCelsius: Double? { reading?.session == session ? reading?.medianCPUCelsius : nil }
+    var medianCPUCelsius: Double? { reading?.medianCPUCelsius }
     var comparison: ThermalComparison { reading?.comparison ?? ThermalComparison() }
     var processorUsage: Double? { reading?.processorUsage }
     var memory: SystemMemoryUsage? { reading?.memory }
@@ -24,15 +25,21 @@ final class DashboardModel: ObservableObject {
     private var backgroundTask: Task<Void, Never>?
 
     init() {
-        thermal.onScheduledCheck = { [weak self] in self?.learnInBackground() }
-        learnInBackground()
+        thermal.onScheduledCheck = { [weak self] in self?.refreshInBackground() }
+        refreshInBackground()
     }
 
-    private func learnInBackground() {
-        guard !isOpen, !thermal.isSimulating, thermal.level == .nominal else { return }
+    private func refreshInBackground() {
+        guard !isOpen else { return }
         backgroundTask?.cancel()
-        backgroundTask = Task(priority: .background) { [sampler] in
-            await sampler.learnInBackground()
+        backgroundTask = Task(priority: .utility) { [weak self, sampler, session] in
+            let preview = await sampler.preview(session: session)
+            guard !Task.isCancelled, self?.isOpen == false, self?.session == session else { return }
+            self?.reading = preview
+            if self?.prepared == false { self?.prepared = true }
+            if self?.thermal.isSimulating == false, self?.thermal.level == .nominal {
+                await sampler.learnInBackground()
+            }
         }
     }
 
@@ -46,7 +53,8 @@ final class DashboardModel: ObservableObject {
         if isOpen {
             backgroundTask?.cancel()
             session &+= 1
-            reading = nil
+            // Keep the last measurements visible, never a previous session's alerts.
+            reading = reading?.preview(for: session)
         }
         self.isOpen = isOpen
         guard isOpen else {
@@ -58,9 +66,11 @@ final class DashboardModel: ObservableObject {
         thermal.refreshThermalLevel()
         memoryPressure.refresh()
         samplingTask = Task { [weak self, sampler, session] in
+            var openingLoad = await ProcessorLoad.previewUsage() ?? self?.processorUsage
             while !Task.isCancelled {
-                guard let reading = await sampler.sample(session: session), !Task.isCancelled,
+                guard let reading = await sampler.sample(session: session, openingLoad: openingLoad), !Task.isCancelled,
                       self?.publish(reading) == true else { return }
+                openingLoad = nil
                 do {
                     try await MonitorTimer.sleep(seconds: 2, tolerance: 0.25)
                 } catch {
@@ -85,7 +95,7 @@ final class DashboardModel: ObservableObject {
     }
 }
 
-private struct DashboardReading: Sendable {
+struct DashboardReading: Sendable {
     let session: UInt64
     let medianCPUCelsius: Double?
     let memory: SystemMemoryUsage?
@@ -93,6 +103,12 @@ private struct DashboardReading: Sendable {
     let processorUsage: Double?
     let highProcessorLoad: Double?
     let comparison: ThermalComparison
+
+    func preview(for session: UInt64) -> DashboardReading {
+        DashboardReading(session: session, medianCPUCelsius: medianCPUCelsius, memory: memory,
+                         memoryChange: nil, processorUsage: processorUsage, highProcessorLoad: nil,
+                         comparison: ThermalComparison(scale: comparison.scale))
+    }
 }
 
 private actor DashboardSampler {
@@ -106,6 +122,14 @@ private actor DashboardSampler {
     private var intervalProcessor = ProcessorLoad()
     private var lastLearningCheck: TimeInterval?
     private var lastBackgroundUptime: TimeInterval?
+
+    func preview(session: UInt64) async -> DashboardReading? {
+        let load = await ProcessorLoad.previewUsage()
+        guard !Task.isCancelled else { return nil }
+        return DashboardReading(session: session, medianCPUCelsius: temperatureSensor.sampleCelsius(),
+                                memory: SystemMemoryUsage.current(), memoryChange: nil,
+                                processorUsage: load, highProcessorLoad: nil, comparison: ThermalComparison())
+    }
 
     func learnInBackground() async {
         guard let load = await BackgroundLearning.measureLoad(),
@@ -123,7 +147,7 @@ private actor DashboardSampler {
                       intervalLoad: (240...390).contains(elapsed) ? interval : nil)
     }
 
-    func sample(session: UInt64) -> DashboardReading? {
+    func sample(session: UInt64, openingLoad: Double?) -> DashboardReading? {
         guard !Task.isCancelled else { return nil }
         if self.session != session {
             profile.resetContinuity()
@@ -159,7 +183,7 @@ private actor DashboardSampler {
             session: session,
             medianCPUCelsius: median, memory: memory,
             memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime, session: session),
-            processorUsage: processor.usage, highProcessorLoad: highProcessorLoad, comparison: comparison
+            processorUsage: processor.usage ?? openingLoad, highProcessorLoad: highProcessorLoad, comparison: comparison
         )
     }
 }
