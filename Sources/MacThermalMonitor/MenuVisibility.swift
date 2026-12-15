@@ -19,12 +19,44 @@ struct MenuVisibility: NSViewRepresentable {
         var onChange: ((Bool) -> Void)?
         private var reportPending = false
 
+        // MenuBarExtra can retain the height of a previous warning after it disappears.
+        override func layout() {
+            super.layout()
+            scheduleFit()
+        }
+
+        private var fitPending = false
+
+        @objc private func scheduleFit() {
+            guard !fitPending else { return }
+            fitPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.fitPending = false
+                guard let window = self.window, window.isVisible else { return }
+                Self.fit(window, toHeight: self.bounds.height)
+            }
+        }
+
+        static func fit(_ window: NSWindow, toHeight height: CGFloat) {
+            guard height.isFinite, height > 0 else { return }
+            var frame = window.frame
+            let delta = ceil(height) - window.contentRect(forFrameRect: frame).height
+            guard abs(delta) >= 1 else { return }
+            frame.origin.y -= delta
+            frame.size.height += delta
+            window.setFrame(frame, display: true, animate: false)
+        }
+
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if let window {
+                NotificationCenter.default.removeObserver(self, name: NSWindow.didResizeNotification, object: window)
                 NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
                 NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
             }
             if let newWindow {
+                NotificationCenter.default.addObserver(self, selector: #selector(scheduleFit),
+                                                       name: NSWindow.didResizeNotification, object: newWindow)
                 NotificationCenter.default.addObserver(self, selector: #selector(windowFocusChanged),
                                                        name: NSWindow.didBecomeKeyNotification, object: newWindow)
                 NotificationCenter.default.addObserver(self, selector: #selector(windowFocusChanged),
@@ -43,6 +75,7 @@ struct MenuVisibility: NSViewRepresentable {
         }
 
         private func reportVisibility() {
+            scheduleFit()
             guard !reportPending else { return }
             reportPending = true
             DispatchQueue.main.async { [weak self] in

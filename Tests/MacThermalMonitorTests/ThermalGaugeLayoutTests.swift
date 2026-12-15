@@ -33,6 +33,34 @@ final class ThermalGaugeLayoutTests: XCTestCase {
 
 extension ThermalGaugeLayoutTests {
     @MainActor
+    @available(macOS 13, *)
+    func testMenuWindowTracksContentWithoutMovingTopEdge() async throws {
+        _ = NSApplication.shared
+        let window = NSPanel(contentRect: NSRect(x: 100, y: 150, width: 306, height: 287),
+                             styleMask: .borderless, backing: .buffered, defer: false)
+        func dashboard(height: CGFloat) -> some View {
+            Color.clear.frame(width: 306, height: height)
+                .background(MenuVisibility { _ in })
+        }
+        let host = NSHostingView(rootView: dashboard(height: 237))
+        host.sizingOptions = []
+        window.contentView = host
+        window.alphaValue = 0
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        let top = window.frame.maxY
+        for height: CGFloat in [237, 287, 237] {
+            host.rootView = dashboard(height: height)
+            for _ in 0..<50 where window.frame.height != height {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertEqual(window.frame.height, height)
+            XCTAssertEqual(window.frame.maxY, top)
+            XCTAssertEqual(window.frame.width, 306)
+        }
+    }
+
+    @MainActor
     func testCompactDashboard() throws {
         _ = NSApplication.shared
         var pages = vm_statistics64_data_t()
