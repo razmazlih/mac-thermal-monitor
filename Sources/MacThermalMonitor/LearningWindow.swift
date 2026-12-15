@@ -8,9 +8,8 @@ struct LearningWindow {
     private var temperatures = 0.0...0.0
     private var loads = 0.0...0.0
     private var cooldownUntil = Date.distantPast
+    private var previousGPU: Double?
     private var gpuVerified = true
-
-    static func bucket(_ load: Double) -> Int { load < 0.25 ? 0 : load < 0.65 ? 1 : 2 }
 
     mutating func reset() {
         start = nil
@@ -19,10 +18,10 @@ struct LearningWindow {
     }
 
     // Reuse the dashboard's existing two-second readings between GPU checks.
-    mutating func checkContinuity(temperature: Double, load: Double, date: Date) {
-        if load >= 0.25 { cooldownUntil = date.addingTimeInterval(180) }
+    mutating func checkContinuity(workload: Workload, temperature: Double, load: Double, date: Date) {
+        if workload != .rest { cooldownUntil = date.addingTimeInterval(180) }
         guard let bucket else { return }
-        if bucket != Self.bucket(load) || (bucket == 0 && load > 0.15) ||
+        if bucket != workload.rawValue ||
             temperature < temperatures.upperBound - 3 || temperature > temperatures.lowerBound + 3 ||
             load < loads.upperBound - 0.15 || load > loads.lowerBound + 0.15 {
             reset()
@@ -32,25 +31,24 @@ struct LearningWindow {
         }
     }
 
-    mutating func observe(temperature: Double, load: Double, gpu: Double?, date: Date,
+    mutating func observe(workload: Workload, temperature: Double, load: Double, gpu: Double?, date: Date,
                           intervalLoad: Double? = nil, background: Bool = false) -> ThermalSample? {
         guard (10...130).contains(temperature), (0...1).contains(load) else { reset(); return nil }
-        let group = Self.bucket(load)
-        let rest = group == 0
-        let busyGPU = gpu.map { !(0...1).contains($0) || $0 >= (rest ? 0.15 : 0.35) } ?? false
-        if load >= 0.25 || busyGPU || (intervalLoad ?? 0) >= 0.25 {
-            cooldownUntil = date.addingTimeInterval(180)
-        }
-        guard !busyGPU, !rest || (load <= 0.15 && date >= cooldownUntil) else { reset(); return nil }
+        let group = workload.rawValue
+        let rest = workload == .rest
+        if !rest { cooldownUntil = date.addingTimeInterval(180) }
+        guard !rest || date >= cooldownUntil else { reset(); return nil }
 
         let gap = date.timeIntervalSince(previous ?? .distantPast)
         var continuous = (0...15).contains(gap)
         if background {
             continuous = (240...390).contains(gap) && intervalLoad.map {
-                (0...1).contains($0) && Self.bucket($0) == group &&
-                abs($0 - load) <= (rest ? 0.06 : 0.15) && (!rest || $0 <= 0.15)
+                (0...1).contains($0) &&
+                abs($0 - load) <= (rest ? 0.06 : 0.15)
             } == true
         }
+        if let gpu, let previousGPU, abs(gpu - previousGPU) > 0.15 { continuous = false }
+        previousGPU = gpu
         previous = date
         if !continuous || bucket != group || temperature < temperatures.upperBound - 3 ||
             temperature > temperatures.lowerBound + 3 || load < loads.upperBound - 0.15 ||

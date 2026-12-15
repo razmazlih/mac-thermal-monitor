@@ -31,8 +31,15 @@ struct ThermalProfile {
     private var warmSince: TimeInterval?
     private var previousBucket: Int?
 
-    // v1 lacked timestamps and quality evidence. Keep it untouched and untrusted.
-    static func storageKey(_ hardware: String) -> String { "thermalHistory.v2." + hardware }
+    // Older samples lack the evidence needed to reclassify their workload.
+    static func storageKey(_ hardware: String) -> String { "thermalHistory.v3." + hardware }
+
+    static func removeLegacyHistory(defaults: UserDefaults = .standard) {
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix("thermalHistory.v1.") || key.hasPrefix("thermalHistory.v2.") {
+            defaults.removeObject(forKey: key)
+        }
+    }
 
     init(hardwareKey: String, defaults: UserDefaults = .standard, date: Date = Date()) {
         self.defaults = defaults
@@ -50,16 +57,16 @@ struct ThermalProfile {
 
     mutating func pauseLearning() { window.reset() }
 
-    mutating func checkContinuity(temperature: Double, load: Double, date: Date) {
-        window.checkContinuity(temperature: temperature, load: load, date: date)
+    mutating func checkContinuity(workload: Workload, temperature: Double, load: Double, date: Date) {
+        window.checkContinuity(workload: workload, temperature: temperature, load: load, date: date)
     }
 
-    mutating func learn(temperature: Double, load: Double, gpu: Double?, date: Date,
+    mutating func learn(workload: Workload, temperature: Double, load: Double, gpu: Double?, date: Date,
                         background: Bool = false, intervalLoad: Double? = nil) {
-        guard let sample = window.observe(temperature: temperature, load: load, gpu: gpu,
+        guard let sample = window.observe(workload: workload, temperature: temperature, load: load, gpu: gpu,
                                           date: date, intervalLoad: intervalLoad, background: background)
         else { return }
-        let bucket = LearningWindow.bucket(load)
+        let bucket = workload.rawValue
         var entries = history[bucket].filter { $0.isRecent(date) }
         // Avoid letting a single sustained workload dominate the baseline.
         let hour = Int(date.timeIntervalSince1970 / 3600)
@@ -88,18 +95,19 @@ struct ThermalProfile {
         value >= max(sorted[sorted.count / 2] + 10, sorted[sorted.count * 9 / 10] + 5)
     }
 
-    mutating func compare(celsius: Double?, load: Double?, now: TimeInterval,
+    mutating func compare(workload: Workload?, celsius: Double?, load: Double?, now: TimeInterval,
                           date: Date = Date()) -> ThermalComparison {
-        guard let celsius, (10...130).contains(celsius), let load, (0...1).contains(load) else {
+        guard let workload, let celsius, (10...130).contains(celsius), let load, (0...1).contains(load) else {
             resetContinuity()
             return ThermalComparison()
         }
         if let lastSample, !(0...6).contains(now - lastSample) { resetContinuity() }
         lastSample = now
+        if previousBucket != workload.rawValue { recentLoads.removeAll(keepingCapacity: true) }
         recentLoads.append(load)
         if recentLoads.count > 5 { recentLoads.removeFirst() }
         let average = recentLoads.reduce(0, +) / Double(recentLoads.count)
-        let bucket = LearningWindow.bucket(average)
+        let bucket = workload.rawValue
         if previousBucket != bucket { warmSince = nil }
         previousBucket = bucket
         let samples = history[bucket].filter { $0.isRecent(date) }

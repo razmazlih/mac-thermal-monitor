@@ -119,6 +119,9 @@ private actor DashboardSampler {
     private var processor = ProcessorLoad()
     private var session: UInt64?
 
+    private var cores = CoreLoad()
+    private var intervalCores = CoreLoad()
+    private var gpu: Double?
     private var intervalProcessor = ProcessorLoad()
     private var lastLearningCheck: TimeInterval?
     private var lastBackgroundUptime: TimeInterval?
@@ -132,7 +135,7 @@ private actor DashboardSampler {
     }
 
     func learnInBackground() async {
-        guard let load = await BackgroundLearning.measureLoad(),
+        guard let reading = await BackgroundLearning.measureLoad(),
               !Task.isCancelled, let temperature = temperatureSensor.sampleCelsius(),
               !Task.isCancelled else {
             if !Task.isCancelled { profile.resetContinuity() }
@@ -140,11 +143,21 @@ private actor DashboardSampler {
         }
         let now = ProcessInfo.processInfo.systemUptime
         let interval = intervalProcessor.sampleCPUUsage()
+        let peak = intervalCores.sample()
         let elapsed = now - (lastBackgroundUptime ?? now)
         lastBackgroundUptime = now
-        profile.learn(temperature: temperature, load: load, gpu: GPUUsage.current(),
+        let gpu = GPUUsage.current()
+        let idle = Workload.idleSeconds()
+        guard let workload = Workload.classify(cpu: reading.cpu, peak: reading.peak, gpu: gpu, idle: idle)
+        else { profile.pauseLearning(); return }
+        if elapsed > 0 && !workload.matchesInterval(cpu: interval, peak: peak, gpu: gpu,
+                                                     idle: idle, elapsed: elapsed) {
+            profile.pauseLearning()
+            return
+        }
+        profile.learn(workload: workload, temperature: temperature, load: reading.cpu, gpu: gpu,
                       date: Date(), background: true,
-                      intervalLoad: (240...390).contains(elapsed) ? interval : nil)
+                      intervalLoad: elapsed > 0 ? interval : nil)
     }
 
     func sample(session: UInt64, openingLoad: Double?) -> DashboardReading? {
@@ -154,6 +167,7 @@ private actor DashboardSampler {
             lastLearningCheck = nil
             lastBackgroundUptime = nil
             processor = ProcessorLoad()
+            cores = CoreLoad()
             temperatureTrend = TemperatureTrend()
             self.session = session
         }
@@ -164,19 +178,25 @@ private actor DashboardSampler {
         guard !Task.isCancelled else { return nil }
         let median = temperatureTrend.record(cpuCelsius)
         let now = ProcessInfo.processInfo.systemUptime
-        let comparison = profile.compare(celsius: cpuCelsius == nil ? nil : median,
-                                         load: processor.usage, now: now)
-        if let cpuCelsius, let load = processor.usage {
-            profile.checkContinuity(temperature: cpuCelsius, load: load, date: Date())
-        }
-        if now - (lastLearningCheck ?? -.infinity) >= 10 {
+        let peak = cores.sample()
+        let learningCheck = now - (lastLearningCheck ?? -.infinity) >= 10
+        if learningCheck {
             lastLearningCheck = now
-            if let cpuCelsius, let load = processor.usage,
-               !ProcessInfo.processInfo.arguments.contains("--simulate-thermal"),
-               BackgroundLearning.eligible() {
-                profile.learn(temperature: cpuCelsius, load: load, gpu: GPUUsage.current(), date: Date())
-            } else {
-                profile.pauseLearning()
+            gpu = GPUUsage.current()
+        }
+        let workload = processor.usage.flatMap {
+            Workload.classify(cpu: $0, peak: peak, gpu: gpu, idle: Workload.idleSeconds())
+        }
+        let comparison = profile.compare(workload: workload, celsius: cpuCelsius == nil ? nil : median,
+                                         load: processor.usage, now: now)
+        if let workload, let cpuCelsius, let load = processor.usage {
+            profile.checkContinuity(workload: workload, temperature: cpuCelsius, load: load, date: Date())
+            if learningCheck {
+                if !ProcessInfo.processInfo.arguments.contains("--simulate-thermal"), BackgroundLearning.eligible() {
+                    profile.learn(workload: workload, temperature: cpuCelsius, load: load, gpu: gpu, date: Date())
+                } else {
+                    profile.pauseLearning()
+                }
             }
         }
         return DashboardReading(

@@ -24,15 +24,18 @@ struct BackgroundLearning {
         permitted: () -> Bool = eligible,
         wait: () async throws -> Void = { try await MonitorTimer.sleep(seconds: 2, tolerance: 1) },
         clock: () -> Date = Date.init
-    ) async -> Double? {
+    ) async -> (cpu: Double, peak: Double?)? {
         guard !Task.isCancelled, permitted() else { return nil }
         var processor = ProcessorLoad()
+        var cores = CoreLoad()
+        _ = cores.sample()
         let start = clock()
         _ = processor.sampleCPUUsage()
         do { try await wait() } catch { return nil }
         // Wall time also captures sleep on Monterey, where uptime pauses.
         guard !Task.isCancelled, (1...6).contains(clock().timeIntervalSince(start)),
               permitted() else { return nil }
-        return processor.sampleCPUUsage()
+        guard let cpu = processor.sampleCPUUsage() else { return nil }
+        return (cpu, cores.sample())
     }
 }

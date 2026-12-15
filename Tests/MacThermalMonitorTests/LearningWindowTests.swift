@@ -7,7 +7,13 @@ final class LearningWindowTests: XCTestCase {
 
     private func observe(_ seconds: Int, temperature: Double = 42, load: Double = 0.08,
                          gpu: Double? = 0.05, interval: Double? = nil) -> ThermalSample? {
-        window.observe(temperature: temperature, load: load, gpu: gpu,
+        let group = Workload.classify(cpu: load, peak: load, gpu: gpu, idle: 600, cores: 4)!
+        if let interval, !group.matchesInterval(cpu: interval, peak: interval, gpu: gpu,
+                                                idle: 600, elapsed: 300, cores: 4) {
+            window.reset()
+            return nil
+        }
+        return window.observe(workload: group, temperature: temperature, load: load, gpu: gpu,
                        date: start.addingTimeInterval(Double(seconds)),
                        intervalLoad: interval, background: interval != nil)
     }
@@ -15,7 +21,7 @@ final class LearningWindowTests: XCTestCase {
     func testRestRequiresTwoMinutesAndRejectsBetweenCheckSpikes() {
         for t in stride(from: 0, to: 120, by: 10) { XCTAssertNil(observe(t)) }
         XCTAssertNotNil(observe(120))
-        window.checkContinuity(temperature: 53, load: 0.08, date: start.addingTimeInterval(121))
+        window.checkContinuity(workload: .rest, temperature: 53, load: 0.08, date: start.addingTimeInterval(121))
         for t in stride(from: 130, through: 240, by: 10) { XCTAssertNil(observe(t)) }
         XCTAssertNil(observe(250, temperature: 46))
     }
