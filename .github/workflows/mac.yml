@@ -37,6 +37,9 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $((1000 + GITHUB_RUN_NUMBER))" "$plist"
           ./scripts/build-app.sh
 
+      - name: Build and verify drag-and-drop disk image
+        run: ./scripts/package-dmg.sh
+
       - name: Sign update and prepare appcast
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -58,6 +61,6 @@ jobs:
             exit 0
           fi
           git log -1 --format=%B > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" dist/Mac-Thermal-Monitor-universal.zip dist/appcast.xml \
+          gh release create "v$VERSION" dist/Mac-Thermal-Monitor-universal.{dmg,zip} dist/appcast.xml \
             --target "$GITHUB_SHA" --latest --title "Mac Thermal Monitor $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"
