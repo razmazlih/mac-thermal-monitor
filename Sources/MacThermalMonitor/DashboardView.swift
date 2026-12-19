@@ -93,9 +93,13 @@ struct DashboardContent: View {
             } else {
                 Rectangle().fill(.regularMaterial)
                 if let band = comparison.scale.band(for: temperature) {
-                    RadialGradient(colors: [palette.arc(band).opacity(0.17), .clear],
-                                   center: UnitPoint(x: 0.5, y: 0.32),
-                                   startRadius: 4, endRadius: 145)
+                    // Glow grows with how hot the machine is, so the surface itself
+                    // reads the temperature. Intensity is static per reading — no loop,
+                    // so the menu-bar footprint stays flat and reduceMotion is respected.
+                    let heat = temperature.flatMap(TemperatureScale.fraction(for:)) ?? 0
+                    RadialGradient(colors: [palette.arc(band).opacity(0.12 + 0.16 * heat), .clear],
+                                   center: UnitPoint(x: 0.5, y: 0.30),
+                                   startRadius: 6, endRadius: 150)
                 }
             }
         }
