@@ -9,7 +9,7 @@ struct MetricNumber: View, Animatable {
 
     static func motion(isOpen: Bool, reduceMotion: Bool) -> Animation? {
         guard isOpen, !reduceMotion else { return nil }
-        return .timingCurve(0.3, 0, 0.55, 1, duration: 1.6)
+        return .timingCurve(0.37, 0, 0.63, 1, duration: 0.48)
     }
 }
 
@@ -19,7 +19,8 @@ struct UsageFill: Shape {
 
     func path(in rect: CGRect) -> Path {
         let width = rect.width * min(1, max(0, animatableData))
-        let fill = CGRect(origin: rect.origin, size: CGSize(width: width, height: rect.height))
+        guard width > 0 else { return Path() }
+        let fill = CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: rect.height)
         return Capsule().path(in: fill)
     }
 }

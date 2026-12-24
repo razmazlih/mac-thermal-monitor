@@ -19,15 +19,11 @@ struct ThermalAdvice: View {
             .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
             Text("עומס תרמי \(level.title)")
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(tint)
                 .help(level.appleAdvice)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
                 .accessibilityIdentifier("thermalState")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(tint.opacity(0.14), in: Capsule())
     }
 }
 

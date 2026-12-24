@@ -13,12 +13,12 @@ final class ThermalGaugeLayoutTests: XCTestCase {
                 medianCelsius: temperature, isOpen: true,
                 palette: DashboardPalette(scheme: .light), comparison: comparison
             )
-            let host = NSHostingView(rootView: gauge.frame(width: 266))
+            let host = NSHostingView(rootView: gauge.frame(width: 306))
             return host.fittingSize.height
         }
 
         let waiting = height(temperature: nil, comparison: ThermalComparison())
-        XCTAssertEqual(waiting, 174, accuracy: 0.5)
+        XCTAssertEqual(waiting, 164, accuracy: 0.5)
         XCTAssertEqual(
             height(temperature: 56, comparison: ThermalComparison(reference: 46, load: 18)),
             waiting, accuracy: 0.5
@@ -82,10 +82,10 @@ extension ThermalGaugeLayoutTests {
                 let size = NSHostingView(rootView: content).fittingSize
                 XCTAssertEqual(size.width, 306)
                 if alert {
-                    XCTAssertGreaterThan(size.height, 330)
-                    XCTAssertLessThan(size.height, 435)
+                    XCTAssertGreaterThan(size.height, 339)
+                    XCTAssertLessThan(size.height, 465)
                 } else {
-                    XCTAssertEqual(size.height, 309, accuracy: 3)
+                    XCTAssertEqual(size.height, 339, accuracy: 0.5)
                 }
                 if #available(macOS 13, *), let folder = ProcessInfo.processInfo.environment["DASHBOARD_PREVIEWS"] {
                     let renderer = ImageRenderer(content: content)

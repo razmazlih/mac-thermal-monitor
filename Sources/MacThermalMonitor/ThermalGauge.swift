@@ -12,87 +12,120 @@ struct ThermalGauge: View {
     private var scale: TemperatureScale { comparison.scale }
     private var band: TemperatureScale.Band? { scale.band(for: medianCelsius) }
     private var motion: Animation? { MetricNumber.motion(isOpen: isOpen, reduceMotion: reduceMotion) }
+    private var dark: Bool { palette.scheme == .dark }
+
+    private let center = CGPoint(x: 153, y: 119)
+    private let radius: CGFloat = 96
+    private let halfSweep = 101.0
 
     var body: some View {
         ZStack {
-            if !opaque, let band {
-                RadialGradient(colors: [palette.arc(band).opacity(0.24), .clear],
-                               center: .center, startRadius: 0, endRadius: 108)
-                    .frame(width: 216, height: 216)
+            if !opaque, band != nil {
+                // A continuous falloff avoids a duplicate arc when a renderer skips blur.
+                gradient
+                    .mask(RadialGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white.opacity(0.35), location: 0.25),
+                        .init(color: .white, location: 0.5),
+                        .init(color: .white.opacity(0.35), location: 0.75),
+                        .init(color: .clear, location: 1)
+                    ], center: UnitPoint(x: 0.5, y: center.y / 164),
+                       startRadius: radius - 48, endRadius: radius + 48))
+                    .mask(LinearGradient(colors: [.clear, .white, .white, .clear],
+                                         startPoint: .top, endPoint: .bottom))
+                    .opacity(dark ? 0.12 : 0.1)
             }
-
-            // One continuous stroke keeps the round caps only at the two ends.
-            Circle().trim(from: 0, to: 0.75)
-                .stroke(gradient, style: StrokeStyle(lineWidth: 11.2, lineCap: .round))
-                .frame(width: 140.8, height: 140.8)
-                .rotationEffect(.degrees(135))
+            ticks(major: false)
+            ticks(major: true)
+            arc
                 .opacity(band == nil ? 0.2 : 1)
 
-            if let band, let fraction = medianCelsius.flatMap(TemperatureScale.fraction(for:)) {
-                Circle().fill(palette.arc(band))
-                    .frame(width: 12, height: 12)
-                    .shadow(color: palette.arc(band), radius: 4)
-                    .overlay(Circle().fill(.white).frame(width: 4.8, height: 4.8))
-                    .offset(x: 70.4)
-                    .rotationEffect(.degrees(135 + fraction * 270))
+            if let fraction = medianCelsius.flatMap(TemperatureScale.fraction(for:)) {
+                Circle().fill(palette.rgb(0x1a2330).opacity(0.85))
+                    .frame(width: 14.4, height: 14.4)
+                    .overlay(Circle().fill(.white).frame(width: 11.6, height: 11.6))
+                    .offset(y: -radius)
+                    .rotationEffect(.degrees((2 * fraction - 1) * halfSweep))
                     .animation(motion, value: fraction)
+                    .position(center)
             }
 
             centerReadout
+                .position(x: center.x, y: 98)
         }
-        .frame(width: 176, height: 174)
+        .frame(width: 306, height: 164)
         .environment(\.layoutDirection, .leftToRight)
         .help(details)
         .accessibilityHint(details)
     }
 
-    // A full revolution puts the gradient seam in the gap below the gauge.
-    // Shift the middle colors with the display calibration, keeping both ends fixed.
-    private var gradient: AngularGradient {
-        let shift = (scale.boundary(.yellow) - 65) * 270 / (TemperatureScale.maximum - TemperatureScale.minimum)
-        let spring = palette.scheme == .dark
-            ? Color(red: 0.68, green: 0.91, blue: 0.55)
-            : Color(red: 0.49, green: 0.70, blue: 0.25)
-        return AngularGradient(stops: [
-            .init(color: palette.arc(.green), location: 62 / 360),
-            .init(color: spring, location: (119 + shift / 2) / 360),
-            .init(color: palette.arc(.yellow), location: (176 + shift) / 360),
-            .init(color: palette.arc(.orange), location: (229 + shift) / 360),
-            .init(color: palette.arc(.red), location: 308 / 360)
-        ], center: .center, startAngle: .degrees(-45), endAngle: .degrees(315))
+    private var gradient: LinearGradient {
+        LinearGradient(stops: [
+            .init(color: palette.rgb(dark ? 0x42e7c9 : 0x00b799), location: 0),
+            .init(color: palette.rgb(dark ? 0xaff1a2 : 0x88c954), location: 0.24),
+            .init(color: palette.rgb(dark ? 0xffe08b : 0xffb22e), location: 0.5),
+            .init(color: palette.rgb(0xff945c), location: 0.75),
+            .init(color: palette.rgb(dark ? 0xff637e : 0xea3867), location: 1)
+        ], startPoint: UnitPoint(x: (center.x - radius) / 306, y: 0.5),
+           endPoint: UnitPoint(x: (center.x + radius) / 306, y: 0.5))
+    }
+
+    private var arc: some View {
+        Path { path in
+            path.addArc(center: center, radius: radius, startAngle: .degrees(-90 - halfSweep),
+                        endAngle: .degrees(-90 + halfSweep), clockwise: false)
+        }
+        .stroke(gradient, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+    }
+
+    private func ticks(major: Bool) -> some View {
+        Path { path in
+            for index in -20...20 where index.isMultiple(of: 5) == major {
+                let angle = Double(index) / 20 * halfSweep * .pi / 180
+                func point(_ distance: CGFloat) -> CGPoint {
+                    CGPoint(x: center.x + distance * sin(angle), y: center.y - distance * cos(angle))
+                }
+                path.move(to: point(radius + 10))
+                path.addLine(to: point(radius + (major ? 16 : 13)))
+            }
+        }
+        .stroke(palette.rgb(dark ? 0xe1e7ff : 0x263856).opacity(major ? 0.44 : 0.17),
+                style: StrokeStyle(lineWidth: major ? 1.3 : 1, lineCap: .round))
     }
 
     private var centerReadout: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: -1) {
             Group {
                 if let medianCelsius, band != nil {
-                    HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    HStack(spacing: 2) {
                         MetricNumber(animatableData: medianCelsius) { value in
                             Text(formattedCelsius(value))
+                                .font(.system(size: value >= 100 ? 48 : 58, weight: .semibold))
+                                .monospacedDigit()
+                                .tracking(-2.6)
                         }
-                        .monospacedDigit()
+                        .frame(minWidth: 70)
                         .animation(motion, value: medianCelsius)
                         Text("°C")
-                            .font(.system(size: 21, weight: .semibold))
-                            .foregroundStyle(palette.muted)
+                            .font(.system(size: 23, weight: .medium))
+                            .tracking(-0.8)
+                            .offset(y: -11)
                     }
                 } else {
-                    Text("—").foregroundStyle(palette.muted)
+                    Text("—").font(.system(size: 58)).foregroundStyle(palette.muted)
                 }
             }
-            .font(.system(size: 45, weight: .bold, design: .rounded))
             .foregroundStyle(palette.ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .frame(width: 117, height: 47)
+            .frame(height: 63)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("טמפרטורת המעבד")
             .accessibilityValue(accessibleValue)
             .accessibilityIdentifier("cpuTemperature")
 
             Text("טמפרטורת מעבד")
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(band.map { palette.thermal($0.tint) } ?? palette.muted)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
         }
     }
@@ -111,16 +144,5 @@ struct ThermalGauge: View {
 
     private func formattedCelsius(_ celsius: Double) -> String {
         TemperatureScale.displayedCelsius(celsius).formatted(.number.precision(.fractionLength(0)))
-    }
-}
-
-private extension TemperatureScale.Band {
-    var tint: ThermalLevel {
-        switch self {
-        case .green: .nominal
-        case .yellow: .fair
-        case .orange: .serious
-        case .red: .critical
-        }
     }
 }

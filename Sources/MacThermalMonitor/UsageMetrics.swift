@@ -13,7 +13,7 @@ struct UsageMetrics: View {
 
     var body: some View {
         let palette = DashboardPalette(scheme: scheme)
-        HStack(spacing: 16) {
+        VStack(spacing: 0) {
             metric(.cpu, fraction: cpu, color: palette.cpuText, details: cpuDetails,
                    identifier: "processorLoad")
             metric(.gpu, fraction: gpu, color: palette.gpuText, details: "שימוש נוכחי במעבד הגרפי",
@@ -21,56 +21,91 @@ struct UsageMetrics: View {
             metric(.ram, fraction: memory, color: palette.memoryText, details: memoryDetails,
                    identifier: "memoryUsedPercent")
         }
-        // Keep the same hardware order, percent suffix and fill direction in Hebrew.
+        .foregroundStyle(palette.ink)
+        // Icon on the right, percent on the left, bars always grow toward the number.
         .environment(\.layoutDirection, .leftToRight)
     }
 
     private func metric(_ icon: HardwareIcon, fraction: Double?, color: Color,
                         details: String, identifier: String) -> some View {
-        let motion = MetricNumber.motion(isOpen: isOpen, reduceMotion: reduceMotion)
         let unavailable = "לא זמין"
-        return VStack(spacing: 5) {
-            HStack(spacing: 5) {
-                icon.stroke(color, style: StrokeStyle(lineWidth: 1.46, lineCap: .round, lineJoin: .round))
-                    .frame(width: 19, height: 19)
+        return HStack(spacing: 14) {
+            LiveUsage(fraction: fraction, color: color, muted: DashboardPalette(scheme: scheme).muted,
+                      isOpen: isOpen, reduceMotion: reduceMotion)
+            HStack(spacing: 0) {
                 Text(icon.rawValue)
-                    .font(.system(size: 12, weight: .bold))
-                    .tracking(0.6)
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.45)
+                Spacer(minLength: 0)
+                icon.stroke(color, style: StrokeStyle(lineWidth: 1.43, lineCap: .round, lineJoin: .round))
+                    .frame(width: 19, height: 19)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                if let fraction {
-                    MetricNumber(animatableData: fraction) { value in
-                        Text(verbatim: String(Int((value * 100).rounded())))
-                    }
-                    .animation(motion, value: fraction)
-                    Text("%").font(.system(size: 17, weight: .bold))
-                } else {
-                    Text("—")
-                }
-            }
-            .font(.system(size: 26, weight: .bold))
-            .monospacedDigit()
-            .foregroundStyle(color)
-            .frame(height: 29)
-            Capsule()
-                .fill(color.opacity(0.17))
-                .overlay {
-                    if let fraction {
-                        UsageFill(animatableData: fraction)
-                            .fill(color)
-                            .animation(motion, value: fraction)
-                    }
-                }
-                .frame(height: 7)
-                .padding(.top, 3)
+            .frame(width: 55)
         }
-        .frame(maxWidth: .infinity)
+        .frame(height: 35)
         .help(fraction == nil ? unavailable : details)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(icon.rawValue))
         .accessibilityValue(Text(fraction?.formatted(.percent.precision(.fractionLength(0))) ?? unavailable))
         .accessibilityHint(Text(fraction == nil ? unavailable : details))
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Keep the last target solely to choose the easing duration, never to draw a second fill.
+private struct LiveUsage: View {
+    let fraction: Double?
+    let color: Color
+    let muted: Color
+    let isOpen: Bool
+    let reduceMotion: Bool
+    @State private var previous: Double?
+
+    private var motion: Animation? {
+        guard isOpen, !reduceMotion, let previous, let fraction else { return nil }
+        return .timingCurve(0.37, 0, 0.63, 1, duration: fraction > previous ? 0.24 : 0.34)
+    }
+
+    var body: some View {
+        Group {
+            if let fraction {
+                UsageReading(animatableData: fraction, color: color, muted: muted)
+                    .animation(motion, value: fraction)
+            } else {
+                HStack(spacing: 0) {
+                    Text("—").frame(width: 47, alignment: .trailing)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .onAppear { previous = fraction }
+        .onChange(of: fraction) { previous = $0 }
+    }
+}
+
+/// Interpolate once for both the digits and the single right-anchored fill.
+struct UsageReading: View, Animatable {
+    var animatableData: Double
+    let color: Color
+    let muted: Color
+
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(verbatim: String(Int((animatableData * 100).rounded())))
+                    .font(.system(size: 17, weight: .semibold))
+                    .monospacedDigit()
+                    .tracking(-0.35)
+                Text("%")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(muted)
+            }
+            .frame(width: 47, alignment: .trailing)
+            UsageFill(animatableData: animatableData)
+                .fill(color)
+                .frame(height: 5)
+        }
+        .transaction { $0.animation = nil }
     }
 }
 

@@ -43,8 +43,8 @@ struct DashboardContent: View {
                     .fixedSize()
                 Spacer(minLength: 6)
                 Text(MacHardware.current.chip.replacingOccurrences(of: "Apple ", with: ""))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(MacHardware.current.chip)
@@ -54,15 +54,20 @@ struct DashboardContent: View {
                     .accessibilityLabel("הגדרות")
                     .accessibilityIdentifier("openSettings")
             }
-            .frame(height: 30)
+            .padding(.leading, 17)
+            .padding(.trailing, 10)
+            .padding(.top, 6)
+            .frame(height: 44)
             ThermalGauge(medianCelsius: temperature, isOpen: isOpen,
                          palette: palette, comparison: comparison)
-                .padding(.bottom, 6)
+            palette.separator.frame(height: 1).padding(.horizontal, 19)
             UsageMetrics(
                 cpu: processorUsage, gpu: gpuUsage, memory: memory?.fraction,
                 cpuDetails: loadDetails, memoryDetails: capacity,
                 isOpen: isOpen, reduceMotion: reduceMotion
             )
+            .padding(.horizontal, 19)
+            .padding(.top, 11)
             VStack(spacing: 7) {
                 if level != .nominal, level != .unknown {
                     Text(level.appleAdvice)
@@ -86,11 +91,11 @@ struct DashboardContent: View {
                                  pressure: pressure, memoryChange: memoryChange,
                                  palette: palette)
             }
-            .padding(.top, 8)
+            .padding(.top, 7)
+            .padding(.horizontal, 19)
         }
-        .padding(.horizontal, 15)
-        .padding(.top, 12)
-        .padding(.bottom, 11)
+        .padding(.bottom, 7)
+        .foregroundStyle(palette.ink)
         .frame(width: 306)
         .fixedSize(horizontal: false, vertical: true)
         .background(palette.surface)
@@ -100,7 +105,7 @@ struct DashboardContent: View {
         Button(action: openSettings) {
             Image(systemName: "gearshape")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.74))
+                .foregroundStyle(palette.muted)
                 .frame(width: 30, height: 30)
                 .contentShape(Circle())
         }
