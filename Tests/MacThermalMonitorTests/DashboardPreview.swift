@@ -28,11 +28,14 @@ extension ThermalGaugeLayoutTests {
     }
     let back = panel(rect.insetBy(dx: -60, dy: -60))
     let front = panel(rect)
-    MonitorBackdrop.prepare(front)
+    if !(view is MonitorSettings) { MonitorBackdrop.prepare(front) }
     let canvas = LinearGradient(
       colors: [Color.indigo, .pink, .orange, .cyan, .blue],
       startPoint: .topLeading, endPoint: .bottomTrailing)
-    back.contentView = NSHostingView(rootView: canvas)
+    back.contentView = NSHostingView(rootView: canvas.overlay {
+      Text(String(repeating: "ABCD 1234  ", count: 160))
+        .font(.system(size: 19, weight: .bold)).foregroundColor(.black)
+    })
     front.contentView = NSHostingView(
       rootView: view.environment(\.layoutDirection, .rightToLeft)
         .environment(\.locale, Locale(identifier: "he_IL")).environment(\.colorScheme, scheme))
@@ -60,6 +63,13 @@ extension ThermalGaugeLayoutTests {
     let image = try await SCScreenshotManager.captureImage(
       contentFilter: filter, configuration: config)
     let bitmap = NSBitmapImageRep(cgImage: image)
+    if view is MonitorSettings {
+      // The outer margin must remain neutral over the saturated test wallpaper.
+      for x in [6, config.width - 7] {
+        let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: config.height / 2)?.usingColorSpace(.sRGB))
+        XCTAssertEqual(pixel.redComponent, pixel.blueComponent, accuracy: 0.05)
+      }
+    }
     try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
       to: URL(fileURLWithPath: name + ".png"))
   }
