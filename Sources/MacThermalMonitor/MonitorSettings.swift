@@ -150,8 +150,13 @@ struct MonitorSettings: View {
                     .disabled(!updates.canCheck)
                     .accessibilityIdentifier("checkForUpdates")
             }
+            Text(updates.status.message)
+                .font(.caption)
+                .foregroundStyle(updates.status == .failed ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("updateStatus")
             Link("היסטוריית שיפורים", destination: AppUpdates.history)
-            Text("בדיקה אוטומטית ב־GitHub בערך כל ארבע שעות. כשהעדכון מוכן, היישום מופעל מחדש להשלמת ההתקנה.")
+            Text("כשהעדכונים האוטומטיים פעילים, היישום בודק עדכונים בערך כל ארבע שעות.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
