@@ -1,0 +1,66 @@
+import AppKit
+import ScreenCaptureKit
+import SwiftUI
+import XCTest
+
+@testable import MacThermalMonitor
+
+@available(macOS 14.4, *)
+extension ThermalGaugeLayoutTests {
+  // Capture only the two synthetic windows so the live glass has a known backdrop.
+  @MainActor
+  func renderPreview<V: View>(_ view: V, size: NSSize, scheme: ColorScheme, name: String)
+    async throws
+  {
+    let screen = try XCTUnwrap(NSScreen.main)
+    let rect = NSRect(
+      x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
+      width: size.width, height: size.height
+    ).integral
+    func panel(_ frame: NSRect) -> NSPanel {
+      let p = NSPanel(
+        contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+        defer: false)
+      p.ignoresMouseEvents = true
+      p.hasShadow = false
+      p.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+      return p
+    }
+    let back = panel(rect.insetBy(dx: -60, dy: -60))
+    let front = panel(rect)
+    MonitorBackdrop.prepare(front)
+    let canvas = LinearGradient(
+      colors: [Color.indigo, .pink, .orange, .cyan, .blue],
+      startPoint: .topLeading, endPoint: .bottomTrailing)
+    back.contentView = NSHostingView(rootView: canvas)
+    front.contentView = NSHostingView(
+      rootView: view.environment(\.layoutDirection, .rightToLeft)
+        .environment(\.locale, Locale(identifier: "he_IL")).environment(\.colorScheme, scheme))
+    back.orderFront(nil)
+    front.orderFront(nil)
+    defer {
+      front.orderOut(nil)
+      back.orderOut(nil)
+    }
+    try await Task.sleep(nanoseconds: 400_000_000)
+    let own = try await SCShareableContent.currentProcess
+    let display = try XCTUnwrap(own.displays.first { $0.displayID == CGMainDisplayID() })
+    let windows = own.windows.filter {
+      [front.windowNumber, back.windowNumber].contains(Int($0.windowID))
+    }
+    XCTAssertEqual(windows.count, 2)
+    guard windows.count == 2 else { return }
+    let filter = SCContentFilter(display: display, including: windows)
+    let config = SCStreamConfiguration()
+    config.showsCursor = false
+    config.sourceRect = CGRect(
+      x: rect.minX, y: screen.frame.maxY - rect.maxY, width: size.width, height: size.height)
+    config.width = Int(size.width) * 2
+    config.height = Int(size.height) * 2
+    let image = try await SCScreenshotManager.captureImage(
+      contentFilter: filter, configuration: config)
+    let bitmap = NSBitmapImageRep(cgImage: image)
+    try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+      to: URL(fileURLWithPath: name + ".png"))
+  }
+}

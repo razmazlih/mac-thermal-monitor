@@ -55,6 +55,7 @@ struct MenuVisibility: NSViewRepresentable {
                 NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
             }
             if let newWindow {
+                MonitorBackdrop.prepare(newWindow)
                 NotificationCenter.default.addObserver(self, selector: #selector(scheduleFit),
                                                        name: NSWindow.didResizeNotification, object: newWindow)
                 NotificationCenter.default.addObserver(self, selector: #selector(windowFocusChanged),
@@ -88,5 +89,14 @@ struct MenuVisibility: NSViewRepresentable {
         deinit {
             NotificationCenter.default.removeObserver(self)
         }
+    }
+}
+
+extension View {
+    // Measure the intrinsic content, but keep it against the top while AppKit
+    // still proposes the old window height during an alert transition.
+    func pinnedDashboard(onChange: @escaping (Bool) -> Void) -> some View {
+        background(MenuVisibility(onChange: onChange))
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 }

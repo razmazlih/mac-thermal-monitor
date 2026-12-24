@@ -20,6 +20,8 @@ final class SettingsWindowPresenter {
                 backing: .buffered,
                 defer: false
             )
+            MonitorBackdrop.prepare(window)
+            window.titlebarAppearsTransparent = true
             window.title = "הגדרות Mac Thermal Monitor"
             window.identifier = MonitorSettings.windowID
             let host = NSHostingController(rootView: content)
@@ -73,7 +75,7 @@ struct MonitorSettings: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(MonitorGlass(surface: .settings).ignoresSafeArea())
         .onAppear { report = LearningReport.current() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
             guard (event.object as? NSWindow)?.identifier == Self.windowID else { return }
@@ -281,8 +283,7 @@ struct MonitorSettings: View {
         VStack(alignment: .leading, spacing: 10, content: content)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.09)))
+            .background(MonitorGlass(surface: .group))
     }
 
     private func settingRow<Control: View>(

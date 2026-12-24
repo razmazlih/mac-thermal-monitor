@@ -60,7 +60,7 @@ extension ThermalGaugeLayoutTests {
     }
 
     @MainActor
-    func testCompactDashboard() throws {
+    func testCompactDashboard() async throws {
         _ = NSApplication.shared
         var pages = vm_statistics64_data_t()
         pages.internal_page_count = 2_013_266
@@ -87,12 +87,16 @@ extension ThermalGaugeLayoutTests {
                 } else {
                     XCTAssertEqual(size.height, 339, accuracy: 0.5)
                 }
-                if #available(macOS 13, *), let folder = ProcessInfo.processInfo.environment["DASHBOARD_PREVIEWS"] {
-                    let renderer = ImageRenderer(content: content)
-                    renderer.scale = 2
-                    let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                if #available(macOS 14.4, *), let folder = ProcessInfo.processInfo.environment["DASHBOARD_PREVIEWS"] {
                     let name = "thermal-dashboard" + (scheme == .dark ? "-dark" : "") + (alert ? "-alert" : "") + (missing ? "-missing" : "")
-                    try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder + "/" + name + ".png"))
+                    try await renderPreview(content, size: size, scheme: scheme, name: folder + "/" + name)
+                    if state == .nominal {
+                        let defaults = try XCTUnwrap(UserDefaults(suiteName: "GlassPreview"))
+                        let settings = MonitorSettings(thermal: ThermalMonitor(defaults: defaults))
+                        let suffix = scheme == .dark ? "-dark" : ""
+                        try await renderPreview(settings, size: NSSize(width: 780, height: 560),
+                                                scheme: scheme, name: folder + "/thermal-settings" + suffix)
+                    }
                 }
             }
         }

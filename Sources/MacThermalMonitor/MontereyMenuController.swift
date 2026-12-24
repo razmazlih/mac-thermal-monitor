@@ -41,7 +41,9 @@ final class MontereyMenuController: NSObject, NSApplicationDelegate, NSPopoverDe
         }
         popover.delegate = self
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: dashboard)
+        popover.contentViewController = NSHostingController(
+            rootView: dashboard.frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        )
     }
 
     func popoverWillShow(_ notification: Notification) {

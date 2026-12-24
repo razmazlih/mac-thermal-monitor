@@ -95,29 +95,29 @@ struct ThermalGauge: View {
 
     private var centerReadout: some View {
         VStack(spacing: -1) {
-            Group {
-                if let medianCelsius, band != nil {
-                    HStack(spacing: 2) {
+            HStack(spacing: 2) {
+                // Reserve three tabular digits, keeping the units and ones column stationary.
+                Group {
+                    if let medianCelsius, band != nil {
                         MetricNumber(animatableData: medianCelsius) { value in
-                            Text(formattedCelsius(value))
-                                .font(.system(size: value >= 100 ? 48 : 58, weight: .semibold))
-                                .monospacedDigit()
-                                .tracking(-2.6)
+                            Text(formattedCelsius(value)).tracking(-2.6)
                         }
-                        .frame(minWidth: 70)
                         .animation(motion, value: medianCelsius)
-                        Text("°C")
-                            .font(.system(size: 23, weight: .medium))
-                            .tracking(-0.8)
-                            .offset(y: -11)
+                    } else {
+                        Text("—").foregroundStyle(palette.muted)
                     }
-                } else {
-                    Text("—").font(.system(size: 58)).foregroundStyle(palette.muted)
                 }
+                .font(.system(size: 54, weight: .semibold).monospacedDigit())
+                .frame(width: 100, alignment: .trailing)
+                Text("°C")
+                    .font(.system(size: 23, weight: .medium))
+                    .tracking(-0.8)
+                    .offset(y: -11)
             }
             .foregroundStyle(palette.ink)
             .lineLimit(1)
             .frame(height: 63)
+            .offset(x: -8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("טמפרטורת המעבד")
             .accessibilityValue(accessibleValue)

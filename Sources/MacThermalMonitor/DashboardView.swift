@@ -98,7 +98,7 @@ struct DashboardContent: View {
         .foregroundStyle(palette.ink)
         .frame(width: 306)
         .fixedSize(horizontal: false, vertical: true)
-        .background(palette.surface)
+        .background(MonitorGlass(surface: .dashboard))
     }
 
     private var settings: some View {

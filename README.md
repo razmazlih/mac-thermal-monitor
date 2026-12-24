@@ -85,9 +85,13 @@ pwsh -File windows/installer/build.ps1
 
 <img src="docs/thermal-dashboard.png" width="306" alt="חלונית Mac Thermal Monitor במצב בהיר"> <img src="docs/thermal-dashboard-dark.png" width="306" alt="חלונית Mac Thermal Monitor במצב כהה">
 
-*תצוגות הדגמה במצב בהיר וכהה עם נתוני דוגמה.*
+*תצוגות בהירות וכהות עם נתוני דוגמה על רקע צבעוני. צבע הזכוכית משתנה לפי מה שמאחורי החלון.*
 
-ב־macOS 13 ומעלה גובה החלונית מתעדכן לפי התוכן. כששורת התראה נעלמת, החלונית מתקצרת מלמטה ונשארת צמודה לשורת התפריטים.
+ב־macOS 13 ומעלה גובה החלונית מתעדכן לפי התוכן. החלונית גדלה ומתקצרת מלמטה כדי שהטמפרטורה תישאר במקומה גם בפריים הראשון של התראה. מיקום סימן °C קבוע גם במעבר בין שתי ספרות לשלוש.
+
+ב־macOS 26 ומעלה החלונית וכרטיסי ההגדרות משתמשים ב־Liquid Glass שקוף. בגרסאות קודמות הרקע מטושטש. כשמפעילים הפחתת שקיפות בהגדרות הנגישות, הרקע אטום.
+
+להפקת צילומי דוגמה ב־macOS 14.4 ומעלה אפשר להריץ `DASHBOARD_PREVIEWS=/tmp swift test --filter ThermalGaugeLayoutTests/testCompactDashboard`. הבדיקה מצלמת רק את חלונות הדוגמה ואת הרקע שנוצר עבורם.
 
 סמל העומס התרמי זהה בשורת התפריטים ובכותרת. מגן עם סימן אישור מציין מצב תקין, מגן עם סימן קריאה מציין עומס מעט מוגבר, משולש מציין עומס גבוה ומתומן מציין מצב קריטי. סימן שאלה מופיע כשהדיווח חסר.
 
@@ -189,6 +193,7 @@ open "dist/debug/Mac Thermal Monitor.app" --args --simulate-thermal serious
 | `MonitorInstance.swift`, `AppUpdates.swift`, `InlineUpdateDriver.swift` | נעילה בין מופעים, בחירת הגרסה ועדכון אוטומטי עם הפעלה מחדש |
 | `MonitorSymbol.swift` | סמלי SF Symbols קבועים למצב המערכת, טווחי חום, שימוש ומגמות |
 | `MacThermalMonitorApp.swift`, `DashboardView.swift`, `MetricNumber.swift`, `DashboardPalette.swift` | סמל שורת התפריטים, חלונית המדדים וצבעים למצב בהיר וכהה |
+| `MonitorGlass.swift`, `MenuVisibility.swift` | שקיפות, נגישות ועיגון החלונית בזמן שינוי גובה |
 | `Workload.swift`, `CoreLoad.swift` | סיווג עומס לפי ליבות פעילות, זמן ללא קלט ועומס גרפי |
 | `LearningWindow.swift`, `LearningReport.swift`, `GPUUsage.swift` | יציבות, פיזור ואמינות הדגימות וקריאת עומס גרפי |
 | `BackgroundLearning.swift`, `DashboardModel.swift` | תנאי חשמל וחום, דגימת רקע ומעבר לדגימה בחלונית |

@@ -33,7 +33,7 @@ private struct ModernMonitorApp: App {
                     dashboardWindow?.orderOut(nil)
                 }
             }
-                .background(MenuVisibility(onChange: model.setMenuOpen))
+                .pinnedDashboard(onChange: model.setMenuOpen)
         } label: {
             ThermalStatusIcon(thermal: model.thermal)
         }
