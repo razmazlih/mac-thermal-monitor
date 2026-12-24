@@ -11,24 +11,23 @@ struct ThermalAdvice: View {
         HStack(spacing: 6) {
             Button { openURL(guide) } label: {
                 Image(systemName: level.symbolName)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(tint)
             }
             .buttonStyle(.plain)
             .help("למדריך של Apple")
             .accessibilityLabel("פתחו את מדריך העומס התרמי של Apple")
-            HStack(spacing: 6) {
-                Text("עומס תרמי")
-                    .font(.system(size: 13, weight: .semibold))
-                Text(level.title)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(tint)
-            }
-            .help(level.appleAdvice)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
-            .accessibilityIdentifier("thermalState")
+            Text("עומס תרמי \(level.title)")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(tint)
+                .help(level.appleAdvice)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("עומס תרמי לפי macOS, \(level.title)")
+                .accessibilityIdentifier("thermalState")
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(tint.opacity(0.14), in: Capsule())
     }
 }
 

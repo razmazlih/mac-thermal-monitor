@@ -18,8 +18,7 @@ final class ThermalGaugeLayoutTests: XCTestCase {
         }
 
         let waiting = height(temperature: nil, comparison: ThermalComparison())
-        XCTAssertGreaterThan(waiting, 0)
-        XCTAssertLessThan(waiting, 100)
+        XCTAssertEqual(waiting, 174, accuracy: 0.5)
         XCTAssertEqual(
             height(temperature: 56, comparison: ThermalComparison(reference: 46, load: 18)),
             waiting, accuracy: 0.5
@@ -64,7 +63,7 @@ extension ThermalGaugeLayoutTests {
     func testCompactDashboard() throws {
         _ = NSApplication.shared
         var pages = vm_statistics64_data_t()
-        pages.internal_page_count = 1_494_221
+        pages.internal_page_count = 2_013_266
         let memory = SystemMemoryUsage(pages: pages, pageSize: 16_384, totalBytes: 64 << 30)
         for scheme in [ColorScheme.light, .dark] {
             for state in [ThermalLevel.nominal, .critical, .unknown] {
@@ -72,16 +71,22 @@ extension ThermalGaugeLayoutTests {
                 let missing = state == .unknown
                 let content = DashboardContent(
                     level: state, pressure: alert ? .critical : .normal,
-                    temperature: missing ? nil : (alert ? 105.5 : 88.1),
+                    temperature: missing ? nil : (alert ? 105.5 : 68.1),
                     comparison: missing ? ThermalComparison() : ThermalComparison(progress: 39, load: alert ? 95 : 16),
-                    processorUsage: alert ? 1.0 : 0.16, memory: missing ? nil : memory, isOpen: true, highLoad: alert ? 0.95 : nil, openSettings: {}
+                    processorUsage: alert ? 1.0 : 0.32, memory: missing ? nil : memory,
+                    isOpen: true, highLoad: alert ? 0.95 : nil,
+                    gpuUsage: missing ? nil : (alert ? 1 : 0.74), openSettings: {}
                 )
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.colorScheme, scheme)
                 let size = NSHostingView(rootView: content).fittingSize
                 XCTAssertEqual(size.width, 306)
-                XCTAssertGreaterThan(size.height, 180)
-                XCTAssertLessThan(size.height, alert ? 340 : (missing ? 310 : 245))
+                if alert {
+                    XCTAssertGreaterThan(size.height, 330)
+                    XCTAssertLessThan(size.height, 435)
+                } else {
+                    XCTAssertEqual(size.height, 309, accuracy: 3)
+                }
                 if #available(macOS 13, *), let folder = ProcessInfo.processInfo.environment["DASHBOARD_PREVIEWS"] {
                     let renderer = ImageRenderer(content: content)
                     renderer.scale = 2

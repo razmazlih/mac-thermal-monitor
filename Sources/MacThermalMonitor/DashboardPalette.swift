@@ -5,9 +5,11 @@ struct DashboardPalette {
 
     private var dark: Bool { scheme == .dark }
 
-    var ink: Color { .primary }
-    var muted: Color { .secondary }
-    var surfaceTop: Color { Color(nsColor: .windowBackgroundColor) }
+    var ink: Color { dark ? rgb(0xf3f5fb) : rgb(0x1a1f2e) }
+    var muted: Color { dark ? rgb(0x9aa6c4) : rgb(0x6a7488) }
+    var surface: Color { dark ? rgb(0x20232d) : rgb(0xf4f6fc) }
+    var cpuText: Color { dark ? rgb(0xac99ff) : rgb(0x6e56cf) }
+    var gpuText: Color { dark ? rgb(0x49dfbf) : rgb(0x00856e) }
     var memoryText: Color { dark ? rgb(0x80ccff) : rgb(0x0067bc) }
 
     func thermal(_ level: ThermalLevel) -> Color {

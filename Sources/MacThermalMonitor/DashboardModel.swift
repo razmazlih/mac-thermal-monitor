@@ -13,6 +13,7 @@ final class DashboardModel: ObservableObject {
     var processorUsage: Double? { reading?.processorUsage }
     var memory: SystemMemoryUsage? { reading?.memory }
     var memoryChange: Double? { reading?.memoryChange }
+    var gpuUsage: Double? { reading?.gpuUsage }
     var highProcessorLoad: Double? {
         guard isOpen, let reading, reading.session == session else { return nil }
         return reading.highProcessorLoad
@@ -102,12 +103,13 @@ struct DashboardReading: Sendable {
     let memoryChange: Double?
     let processorUsage: Double?
     let highProcessorLoad: Double?
+    let gpuUsage: Double?
     let comparison: ThermalComparison
 
     func preview(for session: UInt64) -> DashboardReading {
         DashboardReading(session: session, medianCPUCelsius: medianCPUCelsius, memory: memory,
                          memoryChange: nil, processorUsage: processorUsage, highProcessorLoad: nil,
-                         comparison: ThermalComparison(scale: comparison.scale))
+                         gpuUsage: gpuUsage, comparison: ThermalComparison(scale: comparison.scale))
     }
 }
 
@@ -121,7 +123,6 @@ private actor DashboardSampler {
 
     private var cores = CoreLoad()
     private var intervalCores = CoreLoad()
-    private var gpu: Double?
     private var intervalProcessor = ProcessorLoad()
     private var lastLearningCheck: TimeInterval?
     private var lastBackgroundUptime: TimeInterval?
@@ -131,7 +132,8 @@ private actor DashboardSampler {
         guard !Task.isCancelled else { return nil }
         return DashboardReading(session: session, medianCPUCelsius: temperatureSensor.sampleCelsius(),
                                 memory: SystemMemoryUsage.current(), memoryChange: nil,
-                                processorUsage: load, highProcessorLoad: nil, comparison: ThermalComparison())
+                                processorUsage: load, highProcessorLoad: nil,
+                                gpuUsage: GPUUsage.current(), comparison: ThermalComparison())
     }
 
     func learnInBackground() async {
@@ -180,10 +182,9 @@ private actor DashboardSampler {
         let now = ProcessInfo.processInfo.systemUptime
         let peak = cores.sample()
         let learningCheck = now - (lastLearningCheck ?? -.infinity) >= 10
-        if learningCheck {
-            lastLearningCheck = now
-            gpu = GPUUsage.current()
-        }
+        if learningCheck { lastLearningCheck = now }
+        // Share one live reading between the dashboard and workload classification.
+        let gpu = GPUUsage.current()
         let workload = processor.usage.flatMap {
             Workload.classify(cpu: $0, peak: peak, gpu: gpu, idle: Workload.idleSeconds())
         }
@@ -203,7 +204,8 @@ private actor DashboardSampler {
             session: session,
             medianCPUCelsius: median, memory: memory,
             memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime, session: session),
-            processorUsage: processor.usage ?? openingLoad, highProcessorLoad: highProcessorLoad, comparison: comparison
+            processorUsage: processor.usage ?? openingLoad, highProcessorLoad: highProcessorLoad,
+            gpuUsage: gpu, comparison: comparison
         )
     }
 }
