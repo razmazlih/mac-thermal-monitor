@@ -57,19 +57,30 @@ final class DashboardPresentationTests: XCTestCase {
             }
             check(expected)
         }
+        func open(from initial: Double, to next: Double) async throws {
+            let opened = ProcessInfo.processInfo.systemUptime
+            model.setMenuOpen(true)
+            check(initial)
+            // A changed sensor must not replace the prepared frame during the window transition.
+            var firstUpdate: TimeInterval?
+            let updates = model.objectWillChange.first().sink {
+                firstUpdate = ProcessInfo.processInfo.systemUptime - opened
+            }
+            defer { updates.cancel() }
+            defaults.set(next, forKey: "sensor")
+            try await waitForTemperature(next)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(firstUpdate), 1.75)
+            XCTAssertNotNil(model.processorUsage)
+        }
         try await waitForTemperature(61)
         XCTAssertTrue(model.prepared)
-        model.setMenuOpen(true)
-        check(61)
-        defaults.set(64, forKey: "sensor")
-        try await waitForTemperature(64)
+        try await open(from: 61, to: 64)
         defaults.set(59, forKey: "sensor")
         model.setMenuOpen(false)
         try await waitForTemperature(59)
         defaults.set(58, forKey: "sensor")
         try await waitForTemperature(58)
-        model.setMenuOpen(true)
-        check(58)
+        try await open(from: 58, to: 72)
         XCTAssertEqual(defaults.data(forKey: key), history)
     }
 

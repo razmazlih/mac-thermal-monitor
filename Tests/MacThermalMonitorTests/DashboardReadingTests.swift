@@ -28,6 +28,22 @@ final class DashboardReadingTests: XCTestCase {
         }
     }
 
+    func testHiddenRefreshUpdatesUsageEvenWhenTemperatureIsUnchanged() async throws {
+        let sampler = DashboardSampler(temperature: { 53 }, gpuUsage: { 0 })
+        let previous = DashboardReading(session: 3, medianCPUCelsius: 53, memory: nil,
+                                        memoryChange: nil, processorUsage: 0.37, highProcessorLoad: nil,
+                                        gpuUsage: 0.92, comparison: ThermalComparison())
+        let update = await sampler.preview(session: 3, previous: previous)
+        let refreshed = try XCTUnwrap(update)
+        XCTAssertEqual(refreshed.medianCPUCelsius, 53)
+        XCTAssertEqual(refreshed.gpuUsage, 0)
+        XCTAssertNotNil(refreshed.memory)
+        XCTAssertEqual(refreshed.processorUsage, 0.37, "The first CPU counter has no delta yet")
+        XCTAssertNil(refreshed.highProcessorLoad)
+        XCTAssertNil(refreshed.memoryChange)
+        XCTAssertNil(refreshed.comparison.load)
+    }
+
     func testPreviewMeasuresLoadBeforeRegularSampling() async throws {
         let usage = await ProcessorLoad.previewUsage()
         XCTAssertTrue((0...1).contains(try XCTUnwrap(usage)))
