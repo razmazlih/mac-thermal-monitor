@@ -82,19 +82,20 @@ final class DashboardModel: ObservableObject {
         thermal.refreshThermalLevel()
         memoryPressure.refresh()
         samplingTask = Task { [weak self, sampler, session] in
-            // The prepared reading is the opening frame. Measure a full interval
-            // before changing it, just like every subsequent live update.
             await sampler.beginSession(session)
+            // Let the prepared frame settle while the first CPU counters accumulate.
+            var delay = 0.2
             while !Task.isCancelled {
                 do {
-                    try await MonitorTimer.sleep(seconds: 2, tolerance: 0.25)
+                    try await MonitorTimer.sleep(seconds: delay, tolerance: delay / 10)
                 } catch {
                     return
                 }
-                guard let sample = await sampler.sample(session: session), !Task.isCancelled,
+                guard let sample = await sampler.sample(session: session, previous: self?.reading), !Task.isCancelled,
                       self?.isOpen == true, self?.session == session else { return }
                 self?.thermal.refreshThermalLevel()
                 self?.reading = sample
+                delay = ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0.5
             }
         }
     }
@@ -128,6 +129,9 @@ actor DashboardSampler {
     private var previewProcessor = ProcessorLoad()
     private var session: UInt64?
 
+    private var displayCores = CoreLoad()
+    private var lastAnalysis: TimeInterval = 0
+    private var analysisTemperature = TemperatureTrend()
     private var cores = CoreLoad()
     private var intervalCores = CoreLoad()
     private var intervalProcessor = ProcessorLoad()
@@ -173,7 +177,7 @@ actor DashboardSampler {
         }
         let now = ProcessInfo.processInfo.systemUptime
         let interval = intervalProcessor.sampleCPUUsage()
-        let peak = intervalCores.sample()
+        let peak = intervalCores.sample()?.peak
         let elapsed = now - (lastBackgroundUptime ?? now)
         lastBackgroundUptime = now
         let gpu = gpuUsage()
@@ -199,29 +203,45 @@ actor DashboardSampler {
         processor = ProcessorLoad()
         cores = CoreLoad()
         temperatureTrend = TemperatureTrend()
+        analysisTemperature = TemperatureTrend()
         self.session = session
         _ = processor.sampleCPUUsage()
         _ = cores.sample()
-        _ = trend.record(SystemMemoryUsage.current(), at: ProcessInfo.processInfo.systemUptime, session: session)
+        displayCores = cores
+        lastAnalysis = ProcessInfo.processInfo.systemUptime
+        _ = trend.record(SystemMemoryUsage.current(), at: lastAnalysis, session: session)
     }
 
-    func sample(session: UInt64) -> DashboardReading? {
+    func sample(session: UInt64, previous: DashboardReading?) -> DashboardReading? {
         guard !Task.isCancelled, self.session == session else { return nil }
         let cpuCelsius = temperature()
         let memory = SystemMemoryUsage.current()
-        let highProcessorLoad = processor.sampleSustainedLoad()
-        guard !Task.isCancelled else { return nil }
+        let gpu = gpuUsage()
+        // Global Mach counters can repeat on short intervals. Sum the fresh per-core ticks instead.
+        let usage = displayCores.sample()?.usage
         let median = temperatureTrend.record(cpuCelsius)
         let now = ProcessInfo.processInfo.systemUptime
-        let peak = cores.sample()
+        if now - lastAnalysis < 2 {
+            let recent = previous?.session == session ? previous : nil
+            return DashboardReading(
+                session: session, medianCPUCelsius: median, memory: memory, memoryChange: recent?.memoryChange,
+                processorUsage: usage ?? recent?.processorUsage, highProcessorLoad: recent?.highProcessorLoad,
+                gpuUsage: gpu, comparison: recent?.comparison ?? ThermalComparison(scale: profile.displayScale())
+            )
+        }
+
+        // Sustained load, comparison and learning use independent, full-length windows.
+        lastAnalysis = now
+        let highProcessorLoad = processor.sampleSustainedLoad()
+        guard !Task.isCancelled else { return nil }
+        let analysisMedian = analysisTemperature.record(cpuCelsius)
+        let peak = cores.sample()?.peak
         let learningCheck = now - (lastLearningCheck ?? -.infinity) >= 10
         if learningCheck { lastLearningCheck = now }
-        // Share one live reading between the dashboard and workload classification.
-        let gpu = gpuUsage()
         let workload = processor.usage.flatMap {
             Workload.classify(cpu: $0, peak: peak, gpu: gpu, idle: Workload.idleSeconds())
         }
-        var comparison = profile.compare(workload: workload, celsius: cpuCelsius == nil ? nil : median,
+        var comparison = profile.compare(workload: workload, celsius: cpuCelsius == nil ? nil : analysisMedian,
                                          load: processor.usage, now: now)
         if let workload, let cpuCelsius, let load = processor.usage {
             profile.checkContinuity(workload: workload, temperature: cpuCelsius, load: load, date: Date())
@@ -237,8 +257,8 @@ actor DashboardSampler {
         return DashboardReading(
             session: session,
             medianCPUCelsius: median, memory: memory,
-            memoryChange: trend.record(memory, at: ProcessInfo.processInfo.systemUptime, session: session),
-            processorUsage: processor.usage, highProcessorLoad: highProcessorLoad,
+            memoryChange: trend.record(memory, at: now, session: session),
+            processorUsage: usage ?? processor.usage, highProcessorLoad: highProcessorLoad,
             gpuUsage: gpu, comparison: comparison
         )
     }

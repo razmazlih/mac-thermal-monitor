@@ -7,12 +7,14 @@ struct ProcessorLoad {
 
     // Keep this short display-only window out of training and sustained-load alerts.
     static func previewUsage() async -> Double? {
+        var cores = CoreLoad()
+        _ = cores.sample()
         var preview = ProcessorLoad()
         _ = preview.sampleCPUUsage()
         // Consecutive Mach reads can return identical counters. Never infer zero load.
         for _ in 0..<6 {
             do { try await MonitorTimer.sleep(seconds: 0.2, tolerance: 0.03) } catch { return nil }
-            if let usage = preview.sampleCPUUsage() { return usage }
+            if let usage = cores.sample()?.usage ?? preview.sampleCPUUsage() { return usage }
         }
         return nil
     }

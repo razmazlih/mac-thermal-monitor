@@ -36,6 +36,6 @@ struct BackgroundLearning {
         guard !Task.isCancelled, (1...6).contains(clock().timeIntervalSince(start)),
               permitted() else { return nil }
         guard let cpu = processor.sampleCPUUsage() else { return nil }
-        return (cpu, cores.sample())
+        return (cpu, cores.sample()?.peak)
     }
 }

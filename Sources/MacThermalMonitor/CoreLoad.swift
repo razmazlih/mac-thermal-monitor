@@ -1,10 +1,15 @@
 import Darwin
 
-/// Peak utilization of one logical CPU over the interval between calls.
+/// Utilization over the interval between two sets of logical CPU counters.
 struct CoreLoad {
+    struct Reading {
+        let peak: Double
+        let usage: Double
+    }
+
     private var previous: [integer_t]?
 
-    mutating func sample() -> Double? {
+    mutating func sample() -> Reading? {
         let host = mach_host_self()
         defer { mach_port_deallocate(mach_task_self_, host) }
         var cores: natural_t = 0
@@ -26,11 +31,13 @@ struct CoreLoad {
         return observe(Array(UnsafeBufferPointer(start: data, count: Int(count))))
     }
 
-    mutating func observe(_ ticks: [integer_t]) -> Double? {
+    mutating func observe(_ ticks: [integer_t]) -> Reading? {
         defer { previous = ticks }
         let width = Int(CPU_STATE_MAX)
         guard let previous, previous.count == ticks.count, ticks.count % width == 0 else { return nil }
-        var peak: Double?
+        var peak = 0.0
+        var busyTicks: UInt64 = 0
+        var allTicks: UInt64 = 0
         for base in stride(from: 0, to: ticks.count, by: width) {
             var busy: UInt64 = 0
             var total: UInt64 = 0
@@ -43,8 +50,12 @@ struct CoreLoad {
                 if state != Int(CPU_STATE_IDLE) { busy += UInt64(delta) }
             }
             // A parked core may have no ticks. Require at least one measured core.
-            if total > 0 { peak = max(peak ?? 0, Double(busy) / Double(total)) }
+            guard total > 0 else { continue }
+            peak = max(peak, Double(busy) / Double(total))
+            busyTicks += busy
+            allTicks += total
         }
-        return peak
+        guard allTicks > 0 else { return nil }
+        return Reading(peak: peak, usage: Double(busyTicks) / Double(allTicks))
     }
 }

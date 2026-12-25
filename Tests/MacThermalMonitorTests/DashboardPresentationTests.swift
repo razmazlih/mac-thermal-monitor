@@ -39,7 +39,8 @@ final class DashboardPresentationTests: XCTestCase {
         defaults.set(61, forKey: "sensor")
         let sampler = DashboardSampler(loadProfile: {
             ThermalProfile(hardwareKey: "first-frame", defaults: UserDefaults(suiteName: suite)!)
-        }, temperature: { UserDefaults(suiteName: suite)?.double(forKey: "sensor") })
+        }, temperature: { UserDefaults(suiteName: suite)?.double(forKey: "sensor") },
+           gpuUsage: { UserDefaults(suiteName: suite)?.double(forKey: "gpu") })
         let model = DashboardModel(sampler: sampler)
         defer { model.setMenuOpen(false) }
 
@@ -59,18 +60,30 @@ final class DashboardPresentationTests: XCTestCase {
         }
         func open(from initial: Double, to next: Double) async throws {
             let opened = ProcessInfo.processInfo.systemUptime
+            let gpu = try XCTUnwrap(model.gpuUsage)
             model.setMenuOpen(true)
             check(initial)
-            // A changed sensor must not replace the prepared frame during the window transition.
+            XCTAssertEqual(model.gpuUsage, gpu)
+            // Keep the prepared frame, then transition to measured values within the first second.
             var firstUpdate: TimeInterval?
             let updates = model.objectWillChange.first().sink {
                 firstUpdate = ProcessInfo.processInfo.systemUptime - opened
             }
             defer { updates.cancel() }
             defaults.set(next, forKey: "sensor")
+            defaults.set(1 - gpu, forKey: "gpu")
             try await waitForTemperature(next)
-            XCTAssertGreaterThanOrEqual(try XCTUnwrap(firstUpdate), 1.75)
+            XCTAssertTrue((0.1..<0.8).contains(try XCTUnwrap(firstUpdate)), "First update: \(String(describing: firstUpdate))")
+            XCTAssertEqual(model.gpuUsage, 1 - gpu)
             XCTAssertNotNil(model.processorUsage)
+            XCTAssertNil(model.comparison.load)
+            defaults.set(gpu, forKey: "gpu")
+            let changed = ProcessInfo.processInfo.systemUptime
+            while model.gpuUsage != gpu && ProcessInfo.processInfo.systemUptime - changed < 1.5 {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            XCTAssertEqual(model.gpuUsage, gpu)
+            XCTAssertNil(model.comparison.load)
         }
         try await waitForTemperature(61)
         XCTAssertTrue(model.prepared)

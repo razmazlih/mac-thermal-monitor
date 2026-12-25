@@ -48,4 +48,29 @@ final class DashboardReadingTests: XCTestCase {
         let usage = await ProcessorLoad.previewUsage()
         XCTAssertTrue((0...1).contains(try XCTUnwrap(usage)))
     }
+
+    func testFastReadingsKeepOnlyTheCurrentSessionsAnalysis() async throws {
+        let sampler = DashboardSampler(temperature: { 63 }, gpuUsage: { 0.12 })
+        let analyzed = DashboardReading(session: 1, medianCPUCelsius: 70, memory: nil,
+                                        memoryChange: 2.1, processorUsage: 0.8, highProcessorLoad: 0.8,
+                                        gpuUsage: 0.75, comparison: ThermalComparison(sustained: true, load: 80))
+        await sampler.beginSession(1)
+        let live = await sampler.sample(session: 1, previous: analyzed)
+        XCTAssertEqual(live?.medianCPUCelsius, 63)
+        XCTAssertEqual(live?.gpuUsage, 0.12)
+        XCTAssertEqual(live?.memoryChange, 2.1)
+        XCTAssertEqual(live?.highProcessorLoad, 0.8)
+        XCTAssertEqual(live?.comparison.load, 80)
+        XCTAssertEqual(live?.comparison.sustained, true)
+
+        await sampler.beginSession(2)
+        let late = await sampler.sample(session: 1, previous: live)
+        XCTAssertNil(late)
+        let reopened = await sampler.sample(session: 2, previous: live)
+        let reading = try XCTUnwrap(reopened)
+        XCTAssertNil(reading.highProcessorLoad)
+        XCTAssertNil(reading.comparison.load)
+        XCTAssertNil(reading.memoryChange)
+        XCTAssertFalse(reading.comparison.sustained)
+    }
 }
