@@ -1,9 +1,10 @@
-struct TemperatureScale: Sendable {
+struct TemperatureScale: Equatable, Sendable {
     // Display-only calibration. Never move a warning to a hotter temperature.
     private let shift: Double
 
-    init(reference: Double? = nil) {
-        shift = reference.map { min(0, max(-10, $0.rounded() - 50)) } ?? 0
+    init(reference: Double? = nil, weight: Double = 1) {
+        let adjustment = min(0, max(-10, (reference ?? 50).rounded() - 50))
+        shift = (adjustment * min(1, max(0, weight))).rounded()
     }
 
     func boundary(_ band: Band) -> Double {
@@ -40,6 +41,10 @@ struct TemperatureScale: Sendable {
     static func fraction(for celsius: Double) -> Double? {
         guard celsius.isFinite else { return nil }
         return min(1, max(0, (celsius - minimum) / (maximum - minimum)))
+    }
+
+    func position(of band: Band) -> Double {
+        Self.fraction(for: boundary(band)) ?? 0
     }
 
     func band(for celsius: Double?) -> Band? {

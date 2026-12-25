@@ -25,6 +25,7 @@ struct ThermalProfile {
     private let key: String
     private let defaults: UserDefaults
     private var history: [[ThermalSample]]
+    private var report: LearningReport
     private var window = LearningWindow()
     private var recentLoads: [Double] = []
     private var lastSample: TimeInterval?
@@ -45,6 +46,24 @@ struct ThermalProfile {
         self.defaults = defaults
         key = Self.storageKey(hardwareKey)
         history = ThermalSample.load(key: key, defaults: defaults, now: date)
+        report = LearningReport(history: history)
+    }
+
+    // Keep the display path independent of load sampling and the learning window.
+    // History is sorted, so only inspect its endpoints on ordinary sensor ticks.
+    mutating func displayScale(at date: Date = Date()) -> TemperatureScale {
+        if history.contains(where: { $0.first?.isRecent(date) == false || $0.last?.isRecent(date) == false }) {
+            history = history.map { $0.filter { $0.isRecent(date) } }
+            refreshReport()
+        }
+        return report.scale
+    }
+
+    private mutating func refreshReport() {
+        report = LearningReport(history: history)
+        if defaults === UserDefaults.standard {
+            NotificationCenter.default.post(name: LearningReport.didChange, object: report)
+        }
     }
 
     mutating func resetContinuity() {
@@ -89,6 +108,7 @@ struct ThermalProfile {
         guard entries.last?.date == date else { return }
         history[bucket] = Array(entries.suffix(180))
         if let data = try? JSONEncoder().encode(history) { defaults.set(data, forKey: key) }
+        refreshReport()
     }
 
     private static func elevated(_ value: Double, comparedWith sorted: [Double]) -> Bool {
@@ -97,9 +117,10 @@ struct ThermalProfile {
 
     mutating func compare(workload: Workload?, celsius: Double?, load: Double?, now: TimeInterval,
                           date: Date = Date()) -> ThermalComparison {
+        let scale = displayScale(at: date)
         guard let workload, let celsius, (10...130).contains(celsius), let load, (0...1).contains(load) else {
             resetContinuity()
-            return ThermalComparison()
+            return ThermalComparison(scale: scale)
         }
         if let lastSample, !(0...6).contains(now - lastSample) { resetContinuity() }
         lastSample = now
@@ -110,15 +131,12 @@ struct ThermalProfile {
         let bucket = workload.rawValue
         if previousBucket != bucket { warmSince = nil }
         previousBucket = bucket
-        let samples = history[bucket].filter { $0.isRecent(date) }
-        let row = LearningRow(index: bucket, samples: samples)
-        var result = ThermalComparison(samples: row.count, progress: row.progress, inconsistent: !row.consistent,
-                                       load: Int((average * 100).rounded()))
+        let row = report.rows[bucket]
+        var result = ThermalComparison(scale: scale, samples: row.count, progress: row.progress,
+                                       inconsistent: !row.consistent, load: Int((average * 100).rounded()))
         guard row.ready else { warmSince = nil; return result }
-        let sorted = samples.map(\.temperature).sorted()
-        let median = sorted[sorted.count / 2]
-        result.reference = median
-        result.scale = TemperatureScale(reference: median)
+        let sorted = history[bucket].map(\.temperature).sorted()
+        result.reference = sorted[sorted.count / 2]
         if Self.elevated(celsius, comparedWith: sorted) {
             if warmSince == nil { warmSince = now }
             result.sustained = now - (warmSince ?? now) >= 30

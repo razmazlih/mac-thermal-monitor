@@ -6,6 +6,42 @@ import XCTest
 final class ThermalReadoutTests: XCTestCase {
     @MainActor
     @available(macOS 13, *)
+    func testRenderedArcUsesTheSameThresholdsAsTheReadout() throws {
+        _ = NSApplication.shared
+        for scheme in [ColorScheme.light, .dark] {
+            func arc(_ scale: TemperatureScale) throws -> NSBitmapImageRep {
+                let gauge = ThermalGauge(medianCelsius: 42, isOpen: false,
+                                         palette: DashboardPalette(scheme: scheme),
+                                         comparison: ThermalComparison(scale: scale))
+                let renderer = ImageRenderer(content: gauge)
+                renderer.scale = 2
+                return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            }
+            func color(_ arc: NSBitmapImageRep, at temperature: Double) throws -> NSColor {
+                let fraction = try XCTUnwrap(TemperatureScale.fraction(for: temperature))
+                let angle = (2 * fraction - 1) * 101 * .pi / 180
+                let x = Int(2 * (153 + 96 * sin(angle)))
+                let y = Int(2 * (119 - 96 * cos(angle)))
+                let pixel = try XCTUnwrap(arc.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                XCTAssertGreaterThan(pixel.alphaComponent, 0.95)
+                return pixel
+            }
+            let initial = try arc(TemperatureScale())
+            let calibrated = try arc(TemperatureScale(reference: 40))
+            for (original, shifted) in [(65.0, 55.0), (80.0, 70.0), (105.0, 105.0)] {
+                let a = try color(initial, at: original)
+                let b = try color(calibrated, at: shifted)
+                XCTAssertEqual(a.redComponent, b.redComponent, accuracy: 0.025)
+                XCTAssertEqual(a.greenComponent, b.greenComponent, accuracy: 0.025)
+                XCTAssertEqual(a.blueComponent, b.blueComponent, accuracy: 0.025)
+            }
+            XCTAssertGreaterThan(try color(initial, at: 70).greenComponent,
+                                 try color(calibrated, at: 70).greenComponent + 0.05)
+        }
+    }
+
+    @MainActor
+    @available(macOS 13, *)
     func testUnitAndTrailingDigitStayAnchored() throws {
         _ = NSApplication.shared
         // Compare the same glyphs within a single run, independent of system font versions.

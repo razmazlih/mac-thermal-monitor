@@ -19,27 +19,39 @@ final class DashboardModel: ObservableObject {
         return reading.highProcessorLoad
     }
 
-    private let sampler = DashboardSampler()
+    private let sampler: DashboardSampler
     private var session: UInt64 = 0
     private var samplingTask: Task<Void, Never>?
 
     private var backgroundTask: Task<Void, Never>?
 
-    init() {
+    init(sampler: DashboardSampler = DashboardSampler()) {
+        self.sampler = sampler
         thermal.onScheduledCheck = { [weak self] in self?.refreshInBackground() }
         refreshInBackground()
     }
 
-    private func refreshInBackground() {
+    private func refreshInBackground(scheduled: Bool = true) {
         guard !isOpen else { return }
         backgroundTask?.cancel()
         backgroundTask = Task(priority: .utility) { [weak self, sampler, session] in
-            let preview = await sampler.preview(session: session)
-            guard !Task.isCancelled, self?.isOpen == false, self?.session == session else { return }
-            self?.reading = preview
-            if self?.prepared == false { self?.prepared = true }
-            if self?.thermal.isSimulating == false, self?.thermal.level == .nominal {
-                await sampler.learnInBackground()
+            if scheduled {
+                let preview = await sampler.preview(session: session)
+                guard !Task.isCancelled, self?.isOpen == false, self?.session == session else { return }
+                self?.reading = preview
+                if self?.prepared == false { self?.prepared = true }
+                if self?.thermal.isSimulating == false, self?.thermal.level == .nominal {
+                    await sampler.learnInBackground()
+                }
+            }
+            // Keep the gauge warm without sampling CPU/GPU load or training more often.
+            while !Task.isCancelled, let previous = self?.reading {
+                let update = await sampler.refreshGauge(previous)
+                guard !Task.isCancelled, self?.isOpen == false, self?.session == session else { return }
+                if let update { self?.reading = update }
+                let interval = ProcessInfo.processInfo.isLowPowerModeEnabled ? 10.0 : 2.0
+                do { try await MonitorTimer.sleep(seconds: interval, tolerance: interval / 4) }
+                catch { return }
             }
         }
     }
@@ -61,6 +73,8 @@ final class DashboardModel: ObservableObject {
         guard isOpen else {
             samplingTask?.cancel()
             samplingTask = nil
+            reading = reading?.preview(for: session)
+            refreshInBackground(scheduled: false)
             return
         }
 
@@ -68,9 +82,11 @@ final class DashboardModel: ObservableObject {
         memoryPressure.refresh()
         samplingTask = Task { [weak self, sampler, session] in
             var openingLoad = await ProcessorLoad.previewUsage() ?? self?.processorUsage
+            var first = true
             while !Task.isCancelled {
                 guard let reading = await sampler.sample(session: session, openingLoad: openingLoad), !Task.isCancelled,
-                      self?.publish(reading) == true else { return }
+                      self?.publish(reading, first: first) == true else { return }
+                first = false
                 openingLoad = nil
                 do {
                     try await MonitorTimer.sleep(seconds: 2, tolerance: 0.25)
@@ -81,10 +97,10 @@ final class DashboardModel: ObservableObject {
         }
     }
 
-    private func publish(_ sample: DashboardReading) -> Bool {
+    private func publish(_ sample: DashboardReading, first: Bool) -> Bool {
         guard isOpen, sample.session == session else { return false }
         thermal.refreshThermalLevel()
-        if reading?.session == session {
+        if !first {
             reading = sample
         } else {
             // Show the first reading without interrupting the native window transition.
@@ -113,11 +129,12 @@ struct DashboardReading: Sendable {
     }
 }
 
-private actor DashboardSampler {
-    private lazy var temperatureSensor = CPUTemperatureSensor()
+actor DashboardSampler {
+    private let temperature: @Sendable () -> Double?
     private var temperatureTrend = TemperatureTrend()
     private var trend = MemoryTrend()
-    private lazy var profile = ThermalProfile(hardwareKey: MacHardware.current.profileKey)
+    private let loadProfile: @Sendable () -> ThermalProfile
+    private lazy var profile = loadProfile()
     private var processor = ProcessorLoad()
     private var session: UInt64?
 
@@ -127,18 +144,35 @@ private actor DashboardSampler {
     private var lastLearningCheck: TimeInterval?
     private var lastBackgroundUptime: TimeInterval?
 
+    init(loadProfile: @escaping @Sendable () -> ThermalProfile = { ThermalProfile(hardwareKey: MacHardware.current.profileKey) },
+         temperature: @escaping @Sendable () -> Double? = { CPUTemperatureSensor().sampleCelsius() }) {
+        self.temperature = temperature
+        self.loadProfile = loadProfile
+    }
+
     func preview(session: UInt64) async -> DashboardReading? {
         let load = await ProcessorLoad.previewUsage()
         guard !Task.isCancelled else { return nil }
-        return DashboardReading(session: session, medianCPUCelsius: temperatureSensor.sampleCelsius(),
+        return DashboardReading(session: session, medianCPUCelsius: temperature(),
                                 memory: SystemMemoryUsage.current(), memoryChange: nil,
                                 processorUsage: load, highProcessorLoad: nil,
-                                gpuUsage: GPUUsage.current(), comparison: ThermalComparison())
+                                gpuUsage: GPUUsage.current(), comparison: ThermalComparison(scale: profile.displayScale()))
+    }
+
+    func refreshGauge(_ previous: DashboardReading) -> DashboardReading? {
+        guard !Task.isCancelled else { return nil }
+        let celsius = temperature()
+        let scale = profile.displayScale()
+        guard previous.medianCPUCelsius != celsius || previous.comparison.scale != scale else { return nil }
+        return DashboardReading(session: previous.session, medianCPUCelsius: celsius,
+                                memory: previous.memory, memoryChange: nil,
+                                processorUsage: previous.processorUsage, highProcessorLoad: nil,
+                                gpuUsage: previous.gpuUsage, comparison: ThermalComparison(scale: scale))
     }
 
     func learnInBackground() async {
         guard let reading = await BackgroundLearning.measureLoad(),
-              !Task.isCancelled, let temperature = temperatureSensor.sampleCelsius(),
+              !Task.isCancelled, let temperature = temperature(),
               !Task.isCancelled else {
             if !Task.isCancelled { profile.resetContinuity() }
             return
@@ -174,7 +208,7 @@ private actor DashboardSampler {
             self.session = session
         }
 
-        let cpuCelsius = temperatureSensor.sampleCelsius()
+        let cpuCelsius = temperature()
         let memory = SystemMemoryUsage.current()
         let highProcessorLoad = processor.sampleSustainedLoad()
         guard !Task.isCancelled else { return nil }
@@ -188,13 +222,14 @@ private actor DashboardSampler {
         let workload = processor.usage.flatMap {
             Workload.classify(cpu: $0, peak: peak, gpu: gpu, idle: Workload.idleSeconds())
         }
-        let comparison = profile.compare(workload: workload, celsius: cpuCelsius == nil ? nil : median,
+        var comparison = profile.compare(workload: workload, celsius: cpuCelsius == nil ? nil : median,
                                          load: processor.usage, now: now)
         if let workload, let cpuCelsius, let load = processor.usage {
             profile.checkContinuity(workload: workload, temperature: cpuCelsius, load: load, date: Date())
             if learningCheck {
                 if !ProcessInfo.processInfo.arguments.contains("--simulate-thermal"), BackgroundLearning.eligible() {
                     profile.learn(workload: workload, temperature: cpuCelsius, load: load, gpu: gpu, date: Date())
+                    comparison.scale = profile.displayScale()
                 } else {
                     profile.pauseLearning()
                 }

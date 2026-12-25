@@ -25,6 +25,55 @@ final class DashboardPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testCalibratedGaugeBeforeOpeningDuringFirstSampleAndAfterBackgroundRefresh() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = Date()
+        let samples = (1...15).map {
+            ThermalSample(temperature: 40, date: now.addingTimeInterval(Double(-$0 * 3600)), gpuChecked: true)
+        }
+        let key = ThermalProfile.storageKey("first-frame")
+        let history = try JSONEncoder().encode([samples, [], []])
+        defaults.set(history, forKey: key)
+        defaults.set(61, forKey: "sensor")
+        let sampler = DashboardSampler(loadProfile: {
+            ThermalProfile(hardwareKey: "first-frame", defaults: UserDefaults(suiteName: suite)!)
+        }, temperature: { UserDefaults(suiteName: suite)?.double(forKey: "sensor") })
+        let model = DashboardModel(sampler: sampler)
+        defer { model.setMenuOpen(false) }
+
+        func check(_ expected: Double) {
+            XCTAssertEqual(model.medianCPUCelsius, expected)
+            XCTAssertEqual(model.comparison.scale.boundary(.yellow), 60)
+            XCTAssertFalse(model.comparison.sustained)
+            XCTAssertNil(model.highProcessorLoad)
+        }
+        func waitForTemperature(_ expected: Double) async throws {
+            let limit = ProcessInfo.processInfo.isLowPowerModeEnabled ? 700 : 180
+            for _ in 0..<limit {
+                if model.medianCPUCelsius == expected { break }
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            check(expected)
+        }
+        try await waitForTemperature(61)
+        XCTAssertTrue(model.prepared)
+        model.setMenuOpen(true)
+        check(61)
+        defaults.set(64, forKey: "sensor")
+        try await waitForTemperature(64)
+        defaults.set(59, forKey: "sensor")
+        model.setMenuOpen(false)
+        try await waitForTemperature(59)
+        defaults.set(58, forKey: "sensor")
+        try await waitForTemperature(58)
+        model.setMenuOpen(true)
+        check(58)
+        XCTAssertEqual(defaults.data(forKey: key), history)
+    }
+
+    @MainActor
     func testWarmOpenAndRapidReopenKeepReadings() async throws {
         let model = DashboardModel()
         defer { model.setMenuOpen(false) }

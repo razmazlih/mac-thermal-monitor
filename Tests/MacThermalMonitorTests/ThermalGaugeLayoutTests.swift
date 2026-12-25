@@ -65,14 +65,18 @@ extension ThermalGaugeLayoutTests {
         var pages = vm_statistics64_data_t()
         pages.internal_page_count = 2_013_266
         let memory = SystemMemoryUsage(pages: pages, pageSize: 16_384, totalBytes: 64 << 30)
+        let report = Self.exampleReport
+        XCTAssertEqual(report.progress, 82)
+        XCTAssertEqual(report.scale.boundary(.yellow), 55)
         for scheme in [ColorScheme.light, .dark] {
             for state in [ThermalLevel.nominal, .critical, .unknown] {
                 let alert = state == .critical
                 let missing = state == .unknown
+                let comparison = ThermalComparison(scale: report.scale, progress: report.progress, load: alert ? 95 : 16)
                 let content = DashboardContent(
                     level: state, pressure: alert ? .critical : .normal,
                     temperature: missing ? nil : (alert ? 105.5 : 68.1),
-                    comparison: missing ? ThermalComparison() : ThermalComparison(progress: 39, load: alert ? 95 : 16),
+                    comparison: missing ? ThermalComparison() : comparison,
                     processorUsage: alert ? 1.0 : 0.32, memory: missing ? nil : memory,
                     isOpen: true, highLoad: alert ? 0.95 : nil,
                     gpuUsage: missing ? nil : (alert ? 1 : 0.74), openSettings: {}
@@ -92,7 +96,8 @@ extension ThermalGaugeLayoutTests {
                     try await renderPreview(content, size: size, scheme: scheme, name: folder + "/" + name)
                     if state == .nominal {
                         let defaults = try XCTUnwrap(UserDefaults(suiteName: "GlassPreview"))
-                        let settings = MonitorSettings(thermal: ThermalMonitor(defaults: defaults))
+                        let settings = MonitorSettings(thermal: ThermalMonitor(defaults: defaults),
+                                                       report: report)
                         let suffix = scheme == .dark ? "-dark" : ""
                         try await renderPreview(settings, size: NSSize(width: 780, height: 560),
                                                 scheme: scheme, name: folder + "/thermal-settings" + suffix)

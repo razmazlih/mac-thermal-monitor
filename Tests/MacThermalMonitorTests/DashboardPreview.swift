@@ -5,9 +5,21 @@ import XCTest
 
 @testable import MacThermalMonitor
 
-@available(macOS 14.4, *)
 extension ThermalGaugeLayoutTests {
+  static var exampleReport: LearningReport {
+    let now = Date()
+    func samples(_ count: Int, temperature: Double) -> [ThermalSample] {
+      (0..<count).map {
+        ThermalSample(temperature: temperature, date: now.addingTimeInterval(Double($0 - count) * 21_600),
+                      gpuChecked: true)
+      }
+    }
+    return LearningReport(history: [samples(36, temperature: 40), samples(30, temperature: 44),
+                                    samples(14, temperature: 86)])
+  }
+
   // Capture only the two synthetic windows so the live glass has a known backdrop.
+  @available(macOS 14.4, *)
   @MainActor
   func renderPreview<V: View>(_ view: V, size: NSSize, scheme: ColorScheme, name: String)
     async throws
@@ -72,5 +84,14 @@ extension ThermalGaugeLayoutTests {
     }
     try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
       to: URL(fileURLWithPath: name + ".png"))
+    if view is MonitorSettings, scheme == .light {
+      // The learning panel occupies the upper-left column of the RTL settings window.
+      config.sourceRect.size = CGSize(width: 397, height: 353)
+      config.width = 794
+      config.height = 706
+      let panel = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+      let path = URL(fileURLWithPath: name).deletingLastPathComponent().appendingPathComponent("thermal-learning.png")
+      try XCTUnwrap(NSBitmapImageRep(cgImage: panel).representation(using: .png, properties: [:])).write(to: path)
+    }
   }
 }

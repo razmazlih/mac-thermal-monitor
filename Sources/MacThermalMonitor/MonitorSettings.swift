@@ -50,7 +50,12 @@ struct MonitorSettings: View {
     static let windowID = NSUserInterfaceItemIdentifier("monitorSettings")
     @ObservedObject private var updates = AppUpdates.shared
     @ObservedObject var thermal: ThermalMonitor
-    @State private var report: LearningReport?
+    @State private var report: LearningReport
+
+    init(thermal: ThermalMonitor, report: LearningReport = .current()) {
+        self.thermal = thermal
+        _report = State(initialValue: report)
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -74,7 +79,10 @@ struct MonitorSettings: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { report = LearningReport.current() }
+        .onReceive(NotificationCenter.default.publisher(for: LearningReport.didChange)
+            .receive(on: RunLoop.main)) { event in
+            if let updated = event.object as? LearningReport { report = updated }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
             guard (event.object as? NSWindow)?.identifier == Self.windowID else { return }
             report = LearningReport.current()
@@ -202,8 +210,8 @@ struct MonitorSettings: View {
                 Text("\(hardware.physicalCores > 0 ? hardware.physicalCores : hardware.logicalCores) ליבות · \(hardware.coolingDescription)")
                     .foregroundStyle(.secondary)
             }
-            if let report {
-                Divider()
+            Divider()
+            Group {
                 ProgressView(value: Double(report.progress), total: 100) {
                     HStack {
                         Text("התקדמות איסוף הדגימות")
@@ -212,11 +220,12 @@ struct MonitorSettings: View {
                     }
                 }
                 .accessibilityIdentifier("learningProgress")
+                colorThresholds
                 ForEach(report.rows, id: \.name) { row in
                     learningRow(row)
                 }
                 if report.rows.contains(where: { !$0.consistent }) {
-                    Text("המדידות בחלק מרמות העומס אינן עקביות. הטווחים שלהן יישארו בברירת המחדל.")
+                    Text("רמות עומס עם מדידות לא עקביות אינן משפיעות על הצבעים.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -230,9 +239,10 @@ struct MonitorSettings: View {
             }
             DisclosureGroup("מתי טווחי הצבע משתנים?") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("המדד מציג התקדמות באיסוף, לא אחוז דיוק. לכל רמת עומס נדרשות לפחות 30 דגימות יציבות ב־6 שעות נפרדות על פני 3 ימים, בהפרש של 24 שעות לפחות מהדגימה הראשונה לאחרונה. בלי נתוני עומס גרפי נדרשות 60 דגימות.")
+                    Text("הצבעים מתחילים להתעדכן אחרי 9 דגימות עקביות באותה רמת עומס לאורך שעה לפחות. ההתאמה הדרגתית. אותו סולם נשמר בכל רמות העומס, גם לפני שהאיסוף מגיע ל־100%.")
+                    Text("להשוואת החום לעומס דומה נדרשות 30 דגימות עם נתוני גרפיקה או 60 בסך הכול, ב־6 שעות נפרדות על פני 3 ימים ולפחות 24 שעות בין הדגימה הראשונה לאחרונה.")
                     Text("מנוחה דורשת לפחות שתי דקות ללא קלט ועומס נמוך גם בליבה העמוסה ביותר. הסף הכולל מותאם למספר הליבות. גם עומס גרפי נלקח בחשבון כשיש מדידה.")
-                    Text("הלמידה מתבצעת רק בחיבור לחשמל, במצב תרמי תקין וכשמצב חיסכון כבוי. ברקע נערכת בדיקה כל כחמש דקות. התראות החום נקבעות תמיד לפי macOS.")
+                    Text("המד מתרענן גם כשהחלונית סגורה. הלמידה ברקע נבדקת כל כחמש דקות, רק בחיבור לחשמל, במצב תרמי תקין וכשמצב חיסכון כבוי. התראות החום נקבעות תמיד לפי macOS.")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -240,6 +250,27 @@ struct MonitorSettings: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    private var colorThresholds: some View {
+        let scale = report.scale
+        func threshold(_ band: TemperatureScale.Band, _ color: Color) -> some View {
+            HStack(spacing: 4) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text("\(Int(scale.boundary(band)))°").monospacedDigit()
+            }
+        }
+        return HStack(spacing: 12) {
+            Text("ספי הצבע כעת")
+            Spacer(minLength: 0)
+            threshold(.yellow, .yellow)
+            threshold(.orange, .orange)
+            threshold(.red, .red)
+        }
+        .font(.caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("ספי הצבע במעלות צלזיוס")
+        .accessibilityValue("צהוב \(Int(scale.boundary(.yellow))), כתום \(Int(scale.boundary(.orange))), אדום \(Int(scale.boundary(.red)))")
     }
 
     private func learningRow(_ row: LearningRow) -> some View {

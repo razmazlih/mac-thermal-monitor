@@ -37,7 +37,7 @@ struct ThermalGauge: View {
             }
             ticks(major: false)
             ticks(major: true)
-            arc
+            gradient.mask(arc)
                 .opacity(band == nil ? 0.2 : 1)
 
             if let fraction = medianCelsius.flatMap(TemperatureScale.fraction(for:)) {
@@ -59,15 +59,16 @@ struct ThermalGauge: View {
         .accessibilityHint(details)
     }
 
-    private var gradient: LinearGradient {
-        LinearGradient(stops: [
+    // Each stop uses the same angle as the marker at that temperature.
+    private var gradient: AngularGradient {
+        AngularGradient(stops: [
             .init(color: palette.rgb(dark ? 0x42e7c9 : 0x00b799), location: 0),
-            .init(color: palette.rgb(dark ? 0xaff1a2 : 0x88c954), location: 0.24),
-            .init(color: palette.rgb(dark ? 0xffe08b : 0xffb22e), location: 0.5),
-            .init(color: palette.rgb(0xff945c), location: 0.75),
-            .init(color: palette.rgb(dark ? 0xff637e : 0xea3867), location: 1)
-        ], startPoint: UnitPoint(x: (center.x - radius) / 306, y: 0.5),
-           endPoint: UnitPoint(x: (center.x + radius) / 306, y: 0.5))
+            .init(color: palette.rgb(dark ? 0xaff1a2 : 0x88c954), location: scale.position(of: .yellow) / 2),
+            .init(color: palette.rgb(dark ? 0xffe08b : 0xffb22e), location: scale.position(of: .yellow)),
+            .init(color: palette.rgb(0xff945c), location: scale.position(of: .orange)),
+            .init(color: palette.rgb(dark ? 0xff637e : 0xea3867), location: scale.position(of: .red))
+        ], center: UnitPoint(x: 0.5, y: center.y / 164),
+           startAngle: .degrees(-90 - halfSweep), endAngle: .degrees(-90 + halfSweep))
     }
 
     private var arc: some View {
@@ -75,7 +76,7 @@ struct ThermalGauge: View {
             path.addArc(center: center, radius: radius, startAngle: .degrees(-90 - halfSweep),
                         endAngle: .degrees(-90 + halfSweep), clockwise: false)
         }
-        .stroke(gradient, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+        .stroke(style: StrokeStyle(lineWidth: 7, lineCap: .round))
     }
 
     private func ticks(major: Bool) -> some View {
